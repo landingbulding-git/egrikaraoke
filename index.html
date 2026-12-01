@@ -415,6 +415,18 @@ async function shrink(f){
   const small=new File(out,'audio.mp3',{type:'audio/mpeg'});
   if(small.size>MAXUP)throw Error('This song is too long to upload');
   return small}
+// The model splits text into words its own way (e.g. around hyphens or brackets), so times are matched
+// letter by letter, not word by word. A word without letters or digits takes the end of the one before it.
+const letters=s=>[...s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,'')];
+function matchTimes(texts,tokens){const at=[];
+  tokens.forEach(t=>{const k=letters(t.text),step=(t.end-t.start)/k.length;
+    k.forEach((c,i)=>at.push({c,s:t.start+step*i,e:i===k.length-1?t.end:t.start+step*(i+1)}))});
+  const want=texts.map(letters);let i=0,last=0;
+  const times=want.map((w,n)=>{if(!w.length)return{s:last,e:last};
+    if(w.some((c,j)=>!at[i+j]||at[i+j].c!==c))throw Error(`The AI's text stops matching the lyrics at "${texts[n]}" (word ${n+1}), nothing was changed`);
+    const s=at[i].s;i+=w.length;last=at[i-1].e;return{s,e:last}});
+  if(i!==at.length)throw Error('The AI returned more text than the lyrics, nothing was changed');
+  return times}
 // Writes the model's timings into D. Pinned (hand-edited) words stay put; scenes move with their words.
 function applyTimes(times){const W=D.words,scenes=D.lines.map((l,li)=>{const ws=wordsOf(li);return{l,ws,lead:ws.length?Math.max(0,ws[0].s-l.start):0,tail:ws.length?Math.max(0,l.end-ws.at(-1).e):0}});
   W.forEach((w,i)=>{if(!w.pin){w.s=times[i].s;w.e=Math.max(times[i].e,times[i].s+MINW)}});
@@ -427,17 +439,15 @@ function applyTimes(times){const W=D.words,scenes=D.lines.map((l,li)=>{const ws=
   scenes.sort((a,b)=>a.l.start-b.l.start).forEach(({l,ws},i,all)=>{const n=all[i+1];if(n&&ws.length&&n.ws.length&&l.end>n.l.start){const cut=n.ws[0].s;n.l.start=r3(Math.min(cut,Math.max(n.l.start,ws.at(-1).e)));l.end=n.l.start}})}
 async function fitAI(){
   if(!D.words.length||!audioFile)return toast('Load the SRT and the MP3 first');
-  const btn=$('ai'),file=audioFile,texts=()=>JSON.stringify(D.words.map(w=>w.text)),sent=texts(),words=D.words.map(w=>w.text.trim().split(/\s+/));
+  const btn=$('ai'),file=audioFile,texts=()=>JSON.stringify(D.words.map(w=>w.text)),sent=texts(),words=D.words.map(w=>w.text.trim());
   btn.disabled=true;btn.textContent='Fitting…';$('busy').hidden=false;
-  try{const body=new FormData();body.append('file',file.size>MAXUP?await shrink(file):file);body.append('text',words.map(p=>p.join(' ')).join(' '));
+  try{const body=new FormData();body.append('file',file.size>MAXUP?await shrink(file):file);body.append('text',words.join(' ').split(/\s+/).join(' '));
     const res=await fetch('/api/align',{method:'POST',body});
     const j=await res.json().catch(()=>null);
     if(res.status===401)throw Error('Your sign-in expired. Reload the page and sign in again.');
     if(!res.ok||!j)throw Error(j&&j.error||'Server error '+res.status);
-    const got=j.words.filter(w=>w.text.trim());
-    if(got.length!==words.reduce((n,p)=>n+p.length,0))throw Error('The AI returned a different number of words, nothing was changed');
     if(file!==audioFile||sent!==texts())throw Error('The song or lyrics changed while fitting, nothing was changed');
-    let k=0;const times=words.map(p=>{const part=got.slice(k,k+=p.length);return{s:part[0].start,e:part.at(-1).end}});
+    const times=matchTimes(words,j.words);
     const kept=D.words.filter(w=>w.pin).length;
     snap();applyTimes(times);sel=null;selW.clear();build();
     toast(kept?`Fitted. ${kept} hand-edited words kept (Undo to revert)`:'Fitted. Undo to revert')}
