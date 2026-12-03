@@ -18,16 +18,19 @@ const heard = rows => { const solo = rows.some(r => r.solo); return r => !!(solo
    The audio itself is never cut, so everything can be undone. No clips means the whole recording. ---------- */
 const EDGE = .01; // closer to an edge than this counts as on it
 const round = t => Math.round(t * 1000) / 1000;
-// what an edit at `at` does to the clip under the playhead
-const EDITS = {
-  split: ([a, b], at) => [[a, at], [at, b]],
-  left: ([, b], at) => [[at, b]],
-  right: ([a], at) => [[a, at]],
-};
-// the new list, or null if the playhead is not inside a clip
+// split cuts the clip under the playhead in two. left and right delete everything on that side of the playhead.
+// Returns the new list, or null if there is nothing to change
 function edited(clips, kind, at) {
-  const i = clips.findIndex(([a, b]) => at > a + EDGE && at < b - EDGE);
-  return i < 0 ? null : [...clips.slice(0, i), ...EDITS[kind](clips[i], round(at)), ...clips.slice(i + 1)];
+  const t = round(at);
+  if (kind === 'split') {
+    const i = clips.findIndex(([a, b]) => at > a + EDGE && at < b - EDGE);
+    return i < 0 ? null : [...clips.slice(0, i), [clips[i][0], t], [t, clips[i][1]], ...clips.slice(i + 1)];
+  }
+  const left = kind === 'left';
+  if (!clips.some(([a, b]) => left ? a < at - EDGE : b > at + EDGE)) return null;
+  return clips.flatMap(([a, b]) => left
+    ? (b > at + EDGE ? [[Math.max(a, t), b]] : [])
+    : (a < at - EDGE ? [[a, Math.min(b, t)]] : []));
 }
 // a stretch that has just been sung is kept, whatever was deleted there before
 const withStretch = (clips, [from, to]) => clips
@@ -249,7 +252,7 @@ function vocalRows(app) {
       const clips = edited(regions(id) || [[take.from, take.from + take.length]], kind, at);
       if (clips) changes.push({ id, before: find(id).clips || null, clips });
     }
-    if (!changes.length) return toast('The playhead is not inside a recording of a selected row');
+    if (!changes.length) return toast(kind === 'split' ? 'The playhead is not inside a recording of a selected row' : `Nothing to delete ${kind} of the playhead in the selected rows`);
     history.push(changes);
     if (history.length > 100) history.shift();
     keepClips(changes.map(({ id, clips }) => ({ id, clips })));

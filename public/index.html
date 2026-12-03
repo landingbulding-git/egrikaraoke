@@ -110,7 +110,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
   <div class="tl-head">
     <button id="play">Play</button><button id="playMix" title="Play the song with the vocals that aren't muted">▶ With vocals</button><button id="muteAll">Mute all</button><span class="clock" id="clock">0:00.00</span>
     <select id="rate" aria-label="Speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
-    <div class="tools edits" role="group" aria-label="Edit the selected rows"><button id="cutLeft" title="Delete left of the playhead (Q)">⇤ Delete left</button><button id="cutSplit" title="Split at the playhead (S)">Split</button><button id="cutRight" title="Delete right of the playhead (W)">Delete right ⇥</button><button id="undo" title="Undo (Ctrl/⌘ + Z)">Undo</button><button id="selectAll" title="Select all rows (Ctrl/⌘ + A)">Select all</button></div>
+    <div class="tools edits" role="group" aria-label="Edit the selected rows"><button id="cutLeft" title="Delete everything left of the playhead (Q)">⇤ Delete left</button><button id="cutSplit" title="Split at the playhead (S)">Split</button><button id="cutRight" title="Delete everything right of the playhead (W)">Delete right ⇥</button><button id="undo" title="Undo (Ctrl/⌘ + Z)">Undo</button><button id="selectAll" title="Select all rows (Ctrl/⌘ + A)">Select all</button></div>
     <input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
     <div class="tools"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
   <div id="area">
@@ -187,10 +187,12 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
   const list=rows.list(),top=rowList.scrollTop;c.save();c.beginPath();c.rect(0,BEAT,W,H-BEAT);c.clip();
   for(let n=Math.floor(top/ROW_HEIGHT);n<list.length;n++){const y=BEAT+n*ROW_HEIGHT-top;if(y>=H)break;
     const id=list[n].id;if(rows.isSelected(id)){c.fillStyle=id===rows.selected()?'#35b3a933':'#35b3a91c';c.fillRect(0,y,W,ROW_HEIGHT)}
-    // after an edit the kept clips are boxed, and nothing is drawn outside them
-    const kept=rows.regions(id);if(kept)for(const[a,b]of kept){const x=X(a)-sl,w=X(b)-X(a);c.fillStyle='#e0a24a1f';c.fillRect(x,y+2,w,ROW_HEIGHT-5);c.fillStyle='#e0a24a';c.fillRect(x,y+2,1,ROW_HEIGHT-5);c.fillRect(x+w-1,y+2,1,ROW_HEIGHT-5)}
+    // what has been deleted is not drawn
+    const kept=rows.regions(id);
     c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);c.fillStyle=rows.audible(list[n].id)?'#e0a24a':'#e0a24a55';const v=rows.peaks(list[n].id),mid=y+ROW_HEIGHT/2;
-    for(let x=0;x<W;x++){if(kept){const t=(sl+x+.5)/pps;if(!kept.some(([a,b])=>t>=a&&t<b))continue}const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}}
+    for(let x=0;x<W;x++){if(kept){const t=(sl+x+.5)/pps;if(!kept.some(([a,b])=>t>=a&&t<b))continue}const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}
+    // a line where a recording has been split
+    if(kept){c.fillStyle='#ececf1';for(let i=1;i<kept.length;i++)if(kept[i][0]-kept[i-1][1]<.001)c.fillRect(X(kept[i][0])-sl-1,y+3,2,ROW_HEIGHT-7)}}
   c.restore()}
 // many changes in a row (scrolling, previews arriving) are drawn once per frame
 let frame=0;
