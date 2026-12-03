@@ -82,6 +82,16 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#000;padding:9px 15px;border-radius:7px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:700px){#tl{height:230px}.clock{min-width:0}.mid{flex-direction:column}#notes{width:auto;height:50%;border-left:0;border-top:1px solid var(--line)}}
+#bKara{margin-left:auto;min-height:28px}#bKara[aria-pressed=true]{border-color:var(--wordb);color:var(--wordb)}
+#kara,#kSeek{display:none}
+.karaoke #kara{display:flex;position:absolute;inset:0;flex-direction:column;justify-content:center;align-items:center;gap:3cqw;padding:4cqw;background:#000a;text-align:center;font-weight:600;container-type:size}
+.k-count{min-height:1.4em;font-size:3cqw;color:var(--sceneb)}
+.k-line{min-height:1.3em;line-height:1.3;overflow-wrap:anywhere}
+.k-now{font-size:5.5cqw}.k-next{font-size:4cqw;opacity:.45}
+.k-line span{background:linear-gradient(90deg,#35e0cf var(--p,0%),#ffffff80 var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+.karaoke :is(#stage,#verr,#notes,#tl,#selInfo,.edit-only,.mon iframe,.menu:nth-of-type(2)){display:none}
+.karaoke #kSeek{display:block;flex:1;min-width:160px;accent-color:var(--wordb)}
+.karaoke .tl-head .sp{display:none}
 </style>
 </head>
 <body>
@@ -99,8 +109,9 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
     <button id="ai" title="Time every word automatically from the MP3">Fit with AI</button>
   </div></details>
   <span id="busy" role="status" hidden>Fitting with AI…</span>
+  <button id="bKara" aria-pressed="false">Karaoke</button>
 </nav>
-<div class="mid"><div class="mon-wrap"><div class="mon" id="mon"><img id="bgimg" alt="" hidden><video id="bgvid" muted playsinline preload="auto" hidden></video><div id="stage"></div><div class="msg" id="msg">Load the lyrics (SRT or TXT) and the MP3 (or drop them here).</div><div id="verr" hidden><span id="verrT"></span><button id="verrC">Copy error</button></div></div></div>
+<div class="mid"><div class="mon-wrap"><div class="mon" id="mon"><img id="bgimg" alt="" hidden><video id="bgvid" muted playsinline preload="auto" hidden></video><div id="stage"></div><div class="msg" id="msg">Load the lyrics (SRT or TXT) and the MP3 (or drop them here).</div><div id="kara"></div><div id="verr" hidden><span id="verrT"></span><button id="verrC">Copy error</button></div></div></div>
   <aside id="notes" aria-label="Comments" hidden>
     <div class="n-head">Comments<button id="nSave">Download JSON</button></div>
     <ul id="nList"></ul>
@@ -108,21 +119,23 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
   </aside></div>
 <div>
   <div class="tl-head"><div class="tools">
-      <button id="bDL" title="Delete left of playhead (Q)" aria-label="Delete left"><svg viewBox="0 0 20 20"><rect x="2" y="5" width="7" height="10" rx="1.5" fill="currentColor" opacity=".3"/><rect x="10" y="2" width="1.6" height="16" fill="#ff4d4d"/><rect x="13" y="5" width="5" height="10" rx="1.5" fill="currentColor"/></svg></button>
-      <button id="bSp" title="Split at playhead (⌘B)" aria-label="Split"><svg viewBox="0 0 20 20"><rect x="1.5" y="5" width="7" height="10" rx="1.5" fill="currentColor"/><rect x="11.5" y="5" width="7" height="10" rx="1.5" fill="currentColor"/><rect x="9.2" y="2" width="1.6" height="16" fill="#ff4d4d"/></svg></button>
-      <button id="bDR" title="Delete right of playhead (W)" aria-label="Delete right"><svg viewBox="0 0 20 20"><rect x="2" y="5" width="5" height="10" rx="1.5" fill="currentColor"/><rect x="8.4" y="2" width="1.6" height="16" fill="#ff4d4d"/><rect x="11" y="5" width="7" height="10" rx="1.5" fill="currentColor" opacity=".3"/></svg></button>
-      <button id="bAuto" class="tog on" title="When a word changes, the neighbouring word fills the gap">Auto-align</button>
+      <button id="bDL" class="edit-only" title="Delete left of playhead (Q)" aria-label="Delete left"><svg viewBox="0 0 20 20"><rect x="2" y="5" width="7" height="10" rx="1.5" fill="currentColor" opacity=".3"/><rect x="10" y="2" width="1.6" height="16" fill="#ff4d4d"/><rect x="13" y="5" width="5" height="10" rx="1.5" fill="currentColor"/></svg></button>
+      <button id="bSp" class="edit-only" title="Split at playhead (⌘B)" aria-label="Split"><svg viewBox="0 0 20 20"><rect x="1.5" y="5" width="7" height="10" rx="1.5" fill="currentColor"/><rect x="11.5" y="5" width="7" height="10" rx="1.5" fill="currentColor"/><rect x="9.2" y="2" width="1.6" height="16" fill="#ff4d4d"/></svg></button>
+      <button id="bDR" class="edit-only" title="Delete right of playhead (W)" aria-label="Delete right"><svg viewBox="0 0 20 20"><rect x="2" y="5" width="5" height="10" rx="1.5" fill="currentColor"/><rect x="8.4" y="2" width="1.6" height="16" fill="#ff4d4d"/><rect x="11" y="5" width="7" height="10" rx="1.5" fill="currentColor" opacity=".3"/></svg></button>
+      <button id="bAuto" class="tog on edit-only" title="When a word changes, the neighbouring word fills the gap">Auto-align</button>
       <button id="play">Play</button><span class="clock" id="clock">0:00.00</span>
       <select id="rate" aria-label="Speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select></div>
+    <input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
     <span id="selInfo"><b>Nothing selected</b></span><span class="sp"></span>
-    <span><b>⇧</b>-click range · <b>⌘</b>-click add · drag selected words together · <b>, .</b> nudge · <b>⌘G</b> scene · <b>⌘⇧G</b> ungroup · <b>Q</b>/<b>W</b> delete left/right · <b>⌘B</b> split · <b>Space</b> play · ⌘+wheel zoom</span>
-    <div class="tools"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
+    <span class="edit-only"><b>⇧</b>-click range · <b>⌘</b>-click add · drag selected words together · <b>, .</b> nudge · <b>⌘G</b> scene · <b>⌘⇧G</b> ungroup · <b>Q</b>/<b>W</b> delete left/right · <b>⌘B</b> split · <b>Space</b> play · ⌘+wheel zoom</span>
+    <div class="tools edit-only"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
   <div id="tl"><div id="inner"><canvas id="wave"></canvas><div class="ruler-hit" id="rh"></div>
     <div class="track" id="tScenes"><span class="lab">Scenes</span></div>
     <div class="track" id="tWords"><span class="lab">Words</span></div><div id="ph"></div></div></div>
 </div>
 <div id="toast"></div>
 <audio id="au" preload="auto"></audio>
+<script src="karaoke.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -172,14 +185,18 @@ new ResizeObserver(()=>$('stage').style.transform=`scale(${$('mon').clientWidth/
 
 /* ---------- import / export ---------- */
 const parseSrt=t=>t.replace(/\r/g,'').trim().split(/\n\s*\n/).map(b=>{const l=b.split('\n');const[a,z]=l[1].split('-->').map(x=>{const[h,m,r]=x.trim().split(':');const[s,ms]=r.split(',');return +h*3600+ +m*60+ +s+ +ms/1000});return{index:+l[0],start:a,end:z,text:l.slice(2).join(' ').trim()}});
-function fromSrt(cues){const lines=[],words=[];cues.forEach(c=>{
+// br marks the first word of a lyric line. A word-per-cue SRT has no lines to keep.
+function fromSrt(cues){const lines=[],words=[],phrased=cues.some(c=>/\S\s+\S/.test(c.text));cues.forEach(c=>{
   const ws=c.text.split(/\s+/).filter(Boolean),wt=ws.map(w=>w.length+2),tot=wt.reduce((a,b)=>a+b,0),span=(c.end-c.start)*.9;let acc=0;
-  ws.forEach((w,i)=>{const s=c.start+acc/tot*span;acc+=wt[i];words.push({text:w,s:r3(s),e:r3(c.start+acc/tot*span)})})});return{lines,words}}
+  ws.forEach((w,i)=>{const s=c.start+acc/tot*span;acc+=wt[i];words.push({text:w,s:r3(s),e:r3(c.start+acc/tot*span),...(!i&&phrased&&{br:true})})})});return{lines,words}}
 // Plain lyrics have no timing: spread the words over the song as a draft for "Fit with AI".
 // Skips [Chorus]-style label lines and tokens without a letter or digit.
-const txtWords=t=>t.split(/\r?\n/).filter(l=>!/^\s*\[[^\]]*\]\s*$/.test(l)).join(' ').split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w));
-function spread(ws){const wt=ws.map(w=>w.length+2),tot=wt.reduce((a,b)=>a+b,0),span=dur?dur*.95:ws.length*.5;let acc=0;
-  return ws.map((w,i)=>{const s=acc/tot*span;acc+=wt[i];return{text:w,s:r3(s),e:r3(acc/tot*span)}})}
+const txtWords=t=>t.split(/\r?\n/).filter(l=>!/^\s*\[[^\]]*\]\s*$/.test(l)).flatMap(l=>l.split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).map((text,i)=>i?{text}:{text,br:true}));
+const sameText=(a,b)=>a.map(w=>w.text).join(' ')===b.map(w=>w.text).join(' ');
+// saved edits from before line breaks were kept get them from the freshly read file
+const keepBr=(to,from)=>{if(to.length===from.length&&sameText(to,from))from.forEach((w,i)=>{if(w.br)to[i].br=true})};
+function spread(ws){const wt=ws.map(w=>w.text.length+2),tot=wt.reduce((a,b)=>a+b,0),span=dur?dur*.95:ws.length*.5;let acc=0;
+  return ws.map((w,i)=>{const s=acc/tot*span;acc+=wt[i];return{...w,s:r3(s),e:r3(acc/tot*span)}})}
 // Older Hungarian text files are often Windows-1250 rather than UTF-8.
 const readTxt=async f=>{const b=await f.arrayBuffer();try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){return new TextDecoder('windows-1250').decode(b)}};
 // Every other document type is reduced to plain text and then treated like a TXT file.
@@ -219,9 +236,9 @@ async function readDoc(f){const ext=f.name.split('.').pop().toLowerCase();
     d.querySelectorAll('br,p,div,li,tr,h1,h2,h3,h4,h5,h6').forEach(n=>n.after('\n'));return d.body.textContent}
   return ext==='md'?t.replace(/\]\([^)]*\)/g,']').replace(/^\s*[#>]+\s*|[*`~]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gmu,''):t}
 function fromJson(j){const lines=[],words=[];j.lines.forEach(l=>{const st=l.start??l.words[0].start;if(l.section!=='single')lines.push({section:l.section||'verse',start:st,end:l.end});
-  l.words.forEach(w=>words.push({text:w.text,s:w.start,e:w.end??w.start+.3}))});return{lines,words}}
-const toJson=()=>({version:4,artist:D.artist,title:D.title,fps:FPS,lines:[...D.lines.map((l,li)=>({section:l.section,start:l.start,end:l.end,words:wordsOf(li).map(w=>({text:w.text,start:w.s,end:w.e}))})).filter(l=>l.words.length),
-  ...D.words.filter(w=>lineOf(w)<0).map(w=>({section:'single',start:w.s,end:w.e,words:[{text:w.text,start:w.s,end:w.e}]}))].sort((a,b)=>a.start-b.start)});
+  l.words.forEach(w=>words.push({text:w.text,s:w.start,e:w.end??w.start+.3,...(w.br&&{br:true})}))});return{lines,words}}
+const toJson=()=>({version:4,artist:D.artist,title:D.title,fps:FPS,lines:[...D.lines.map((l,li)=>({section:l.section,start:l.start,end:l.end,words:wordsOf(li).map(w=>({text:w.text,start:w.s,end:w.e,br:w.br}))})).filter(l=>l.words.length),
+  ...D.words.filter(w=>lineOf(w)<0).map(w=>({section:'single',start:w.s,end:w.e,words:[{text:w.text,start:w.s,end:w.e,br:w.br}]}))].sort((a,b)=>a.start-b.start)});
 const toSrt=()=>{const f=t=>{const ms=Math.round(t*1000);return[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(x=>String(x).padStart(2,'0')).join(':')+','+String(ms%1000).padStart(3,'0')};
   return toJson().lines.map((l,i)=>`${i+1}\n${f(l.start)} --> ${f(l.end)}\n${l.words.map(w=>w.text).join(' ')}\n`).join('\n')};
 const store=()=>{try{localStorage.setItem('lyricsync4:'+name,JSON.stringify(D))}catch(e){}};
@@ -234,16 +251,16 @@ async function loadText(f){if(!LYRICS.test(f.name))return toast('That file type 
   name=f.name.replace(/(\.words|\.synced)?\.[^.]+$/i,'');
   if(isTxt){let sv=null;try{sv=JSON.parse(localStorage.getItem('lyricsync4:'+name))}catch(e){}
     // restore earlier edits only if they belong to exactly these lyrics
-    if(sv&&sv.words&&sv.words.map(w=>w.text).join(' ')===lyr.join(' ')){D=sv;toast('Your earlier edits were restored')}
+    if(sv&&sv.words&&sameText(sv.words,lyr)){keepBr(sv.words,lyr);D=sv;toast('Your earlier edits were restored')}
     else{D={artist:'',title:'',lines:[],words:spread(lyr),draft:true};toast('Lyrics loaded. Load the MP3, then press Fit with AI')}}
   else if(/\.json$/i.test(f.name)){const j=JSON.parse(txt);D={artist:j.artist||'',title:j.title||'',...fromJson(j)}}
   else{D={artist:'',title:'',...fromSrt(parseSrt(txt))};let sv=null,old=null;try{sv=JSON.parse(localStorage.getItem('lyricsync4:'+name));old=JSON.parse(localStorage.getItem('lyricsync3:'+name))}catch(e){}
-    if(sv&&sv.words&&sv.words.length){D=sv;toast('Your earlier edits were restored')}
+    if(sv&&sv.words&&sv.words.length){keepBr(sv.words,D.words);D=sv;toast('Your earlier edits were restored')}
     else if(old&&old.words&&old.words.length){D={...old,lines:[]};toast('Your earlier word timings were restored (scenes cleared)')}}
   undo=[];sel=null;selW.clear();$('lbT').classList.add('ok');ready();build();loadNotes()}
 async function loadAudio(f){audioFile=f;au.src=URL.createObjectURL(f);$('lbA').classList.add('ok');ready();
   try{const ac=new AudioContext();const buf=await ac.decodeAudioData(await f.arrayBuffer());dur=buf.duration;const ch=buf.getChannelData(0),per=Math.floor(buf.sampleRate/200),n=Math.floor(ch.length/per);
-    peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();if(D.draft)D.words=spread(D.words.map(w=>w.text));build()}catch(e){toast('Could not draw the waveform for this file')}}
+    peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();if(D.draft)D.words=spread(D.words);build()}catch(e){toast('Could not draw the waveform for this file')}}
 const ready=()=>{$('msg').hidden=!!(au.src&&D.words.length);if(!au.src&&D.words.length)$('msg').textContent='Now load the MP3.'};
 $('fT').onchange=e=>e.target.files[0]&&loadText(e.target.files[0]);$('fA').onchange=e=>e.target.files[0]&&loadAudio(e.target.files[0]);
 /* ---------- background: image or video ---------- */
@@ -377,6 +394,14 @@ function info(){const el=$('selInfo');if(selW.size>1){el.innerHTML=`<b>${selW.si
   if(sel.t==='w'){const w=D.words[sel.i];el.innerHTML=`<b>${esc(w.text)}</b> ${fmt(w.s)} → ${fmt(w.e)} · ${(w.e-w.s).toFixed(2)} s${lineOf(w)<0?' · shown on its own':' · in scene '+(lineOf(w)+1)}`}
   else{const l=D.lines[sel.i];el.innerHTML=`<b>Scene ${sel.i+1}</b> (${esc(l.section)} — double-click to change style) ${fmt(l.start)} → ${fmt(l.end)}`}}
 
+/* ---------- karaoke mode ---------- */
+const drawKara=karaokeView($('kara')),kara=()=>document.body.classList.contains('karaoke');
+function setKara(on){document.body.classList.toggle('karaoke',on);$('bKara').setAttribute('aria-pressed',on);$('bKara').blur();if(!on)drawWave()}
+$('bKara').onclick=()=>setKara(!kara());
+$('kSeek').oninput=e=>au.currentTime=+e.target.value;
+// focus is dropped after seeking so Space keeps playing the song
+$('kSeek').onchange=e=>e.target.blur();
+
 /* ---------- transport + keys ---------- */
 const playPause=()=>{if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
 $('play').onclick=playPause;au.onplay=au.onpause=()=>$('play').textContent=au.paused?'Play':'Pause';
@@ -384,6 +409,8 @@ $('rate').onchange=e=>au.playbackRate=+e.target.value;
 const doUndo=()=>{const u=undo.pop();if(!u)return toast('Nothing to undo');D=JSON.parse(u);sel=null;selW.clear();build()};$('undo').onclick=doUndo;
 addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summary'))return;const k=e.key;
   if(k===' '){e.preventDefault();playPause()}
+  // the timeline is hidden in karaoke mode, so no key may edit it
+  else if(kara()){if(k==='Escape')setKara(false);else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5))}}
   else if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='z'){e.preventDefault();doUndo()}
   else if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='g'){e.preventDefault();e.shiftKey?ungroup():group()}
   else if(sel&&sel.t==='l'&&(k==='Delete'||k==='Backspace')){e.preventDefault();ungroup()}
@@ -398,7 +425,7 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summar
   else if(sel&&sel.t==='w'&&(k==='p'||k==='P')){snap();D.words[sel.i].pin=!D.words[sel.i].pin;build();toast(D.words[sel.i].pin?'Pinned':'Unpinned')}
   else if(sel&&(k==='['||k===']')){const arr=sel.t==='w'?D.words:D.lines,S=sel.t==='w'?'s':'start',E=sel.t==='w'?'e':'end',o=arr[sel.i],t=r3(au.currentTime);snap();
     if(k==='['){const P=arr[sel.i-1];if(t<o[E]){if(P&&P[E]>t)P[E]=Math.max(P[S]+.02,t);o[S]=t}}else{const N=arr[sel.i+1];if(t>o[S]){if(N&&N[S]<t)N[S]=Math.min(N[E]-.02,t);o[E]=t}}build()}
-  else if(sel&&(k==='Delete'||k==='Backspace')&&sel.t==='w'){e.preventDefault();snap();const del=selW.size?[...selW]:[sel.i];D.words=D.words.filter((_,i)=>!del.includes(i));sel=null;selW.clear();build()}
+  else if(sel&&(k==='Delete'||k==='Backspace')&&sel.t==='w'){e.preventDefault();snap();const del=selW.size?[...selW]:[sel.i];del.sort((a,b)=>a-b).forEach(i=>{if(D.words[i].br&&D.words[i+1])D.words[i+1].br=true});D.words=D.words.filter((_,i)=>!del.includes(i));sel=null;selW.clear();build()}
   else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-1:1)*(e.shiftKey?.1:1))}});
 
 /* ---------- fit with AI ---------- */
@@ -563,7 +590,7 @@ $('sS').onclick=()=>saveFile((name||'lyrics')+'.synced.srt',toSrt(),'text/plain'
 
 /* ---------- loop ---------- */
 let litIdx=-1;
-(function loop(){const t=au.currentTime||0;$('clock').textContent=fmt(t)+(dur?' / '+fmt(dur):'');$('ph').style.left=X(t)+'px';vf?vSync(t):drawStage(t);bgSync(t);if(vf)$('nAdd').textContent='Add comment at '+fmt(t);
+(function loop(){const t=au.currentTime||0;$('clock').textContent=fmt(t)+(dur?' / '+fmt(dur):'');$('ph').style.left=X(t)+'px';if(kara()){drawKara(D.words,lineOf,t);$('kSeek').max=dur||total();if(document.activeElement!==$('kSeek'))$('kSeek').value=t}else vf?vSync(t):drawStage(t);bgSync(t);if(vf)$('nAdd').textContent='Add comment at '+fmt(t);
   let li=-1;for(let i=0;i<D.words.length;i++){if(t>=D.words[i].s&&t<D.words[i].e){li=i;break}}
   if(li!==litIdx){document.querySelectorAll('.clip.lit').forEach(n=>n.classList.remove('lit'));const n=document.querySelector(`.clip.w[data-i="${li}"]`);n&&n.classList.add('lit');litIdx=li}
   if(!au.paused&&!drag){const x=X(t)-tl.scrollLeft;if(x>tl.clientWidth*.8||x<0)tl.scrollLeft=X(t)-tl.clientWidth*.2}
