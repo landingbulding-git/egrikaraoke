@@ -11,14 +11,14 @@ function clockOffset(samples) {
   return best.server - (best.sent + best.received) / 2;
 }
 
-// app: { au, rec, toast, data(), setData(data,name), name(), file(), loadAudio(file), download(name,data,type), clock(t) }
+// app: { au, rec, toast, data(), setData(data,name), name(), file(), loadAudio(file), vocal(firstBin,values), vocalClear(), download(name,data,type), clock(t) }
 function sharedSession(app) {
   const { au, rec, toast } = app;
   const $ = id => document.getElementById(id);
   const local = () => performance.timeOrigin + performance.now();
   let id = new URLSearchParams(location.search).get('s'), key = '', producer = true, joined = false;
   let ws = null, retry = 0, pinger = 0, samples = [], offset = 0, pending = 0;
-  let peers = {}, singerReady = false, singerRec = false, recFrom = 0, takes = [], beat = null, stale = false;
+  let peers = {}, singerReady = false, singerPhase = 'off', recFrom = 0, takes = [], beat = null, stale = false;
   const now = () => local() + offset;
   const base = () => '/api/sessions/' + id;
   const online = () => ws?.readyState === 1;
@@ -51,8 +51,8 @@ function sharedSession(app) {
     status.textContent = !online() ? 'Reconnecting…'
       : !producer ? (peers.producer ? 'Producer is here' : 'Waiting for the producer')
       : !peers.singer ? 'Waiting for the singer'
-      : singerRec ? 'Singer is recording' : singerReady ? 'Singer is ready to record' : 'Singer is here, microphone not ready';
-    rec.remote(producer && singerRec);
+      : singerPhase === 'rec' ? 'Singer is recording' : singerPhase === 'paused' ? 'Singer has paused the take' : singerReady ? 'Singer is ready to record' : 'Singer is here, microphone not ready';
+    rec.remote(producer ? singerPhase : 'off');
   }
 
   function draw() {
@@ -121,7 +121,7 @@ function sharedSession(app) {
   }
 
   /* ---------- connection ---------- */
-  const hello = () => { if (!producer) send({ type: 'hello', ready: rec.ready(), recording: rec.recording() }); };
+  const hello = () => { if (!producer) send({ type: 'hello', ready: rec.ready(), recording: rec.phase() }); };
   function connect() {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base()}/ws`);
     const mine = ws;
@@ -143,28 +143,36 @@ function sharedSession(app) {
   }
   const ping = () => send({ type: 'ping', sent: local() });
 
+  const report = error => { if (error) send({ type: 'note', text: 'Singer: ' + error }); };
+
   function receive(m) {
     if (m.type === 'pong') {
       samples = [...samples.slice(-11), { sent: m.sent, received: local(), server: m.now }];
       offset = clockOffset(samples);
     } else if (m.type === 'peers') {
       peers = m;
-      if (!m.singer) { singerReady = false; if (producer && singerRec) { singerRec = false; halt(recFrom); toast('The singer disconnected'); } }
+      if (!m.singer) { singerReady = false; if (producer && singerPhase !== 'off') { singerPhase = 'off'; halt(recFrom); toast('The singer disconnected'); } }
       hello(); show();
     } else if (m.type === 'takes') { takes = m.takes; draw(); }
     else if (m.type === 'reload') { stale = true; reloadWhenIdle(); }
-    else if (m.type === 'hello' && producer) { singerReady = !!m.ready; singerRec = !!m.recording; show(); }
+    else if (m.type === 'hello' && producer) { singerReady = !!m.ready; singerPhase = m.recording || 'off'; show(); }
     else if (m.type === 'note') toast(String(m.text));
     else if (m.type === 'rec' && producer) {
-      singerRec = m.on; recFrom = m.pos; show();
+      singerPhase = m.phase; recFrom = m.pos; show();
       rec.stop();
-      m.on ? startAt(m.at, m.pos) : halt(m.pos);
+      m.phase === 'rec' ? startAt(m.at, m.pos) : halt(m.pos);
+    } else if (m.type === 'wave') {
+      if (!producer) return;
+      if (m.clear) app.vocalClear();
+      else if (Array.isArray(m.v)) app.vocal(m.bin, m.v);
     } else if (m.type === 'stop') rec.stop();
+    else if (m.type === 'recpause') { if (!producer) rec.pause(); }
+    else if (m.type === 'resume') { if (!producer) { cancel(); rec.resume().then(report); } }
     else if (rec.recording()) return;
     else if (m.type === 'play') { rec.stop(); startAt(m.at, m.pos); }
     else if (m.type === 'pause' || m.type === 'seek') { rec.stop(); halt(m.pos); }
     else if (m.type === 'listen') listen(m.take, m.at);
-    else if (m.type === 'record' && !producer) { cancel(); rec.record(m.pos).then(error => { if (error) send({ type: 'note', text: 'Singer: ' + error }); }); }
+    else if (m.type === 'record' && !producer) { cancel(); rec.record(m.pos).then(report); }
   }
 
   /* ---------- session content ---------- */
@@ -249,7 +257,7 @@ function sharedSession(app) {
     if (!b) return;
     if (e.detail) b.blur();
     const takeId = +b.closest('li').dataset.id, n = takes.findIndex(t => t.id === takeId) + 1;
-    if (singerRec || rec.recording()) return toast('Stop the recording first');
+    if (singerPhase !== 'off' || rec.recording()) return toast('Stop the recording first');
     try {
       if (b.dataset.t === 'play') {
         const at = now() + LISTEN;
@@ -281,7 +289,8 @@ function sharedSession(app) {
     // each of these returns true when the session has taken care of the action
     playPause() {
       if (!shared()) return false;
-      if (producer && singerRec) { stopBoth(); return true; }
+      if (producer && singerPhase === 'paused') { toast('The take is paused. Resume or stop it first.'); return true; }
+      if (producer && singerPhase === 'rec') { stopBoth(); return true; }
       if (rec.recording()) return false;
       if (rec.busy()) { stopBoth(); return true; }
       if (pending || !au.paused) { send({ type: 'pause', pos: au.currentTime }); halt(au.currentTime); }
@@ -289,20 +298,27 @@ function sharedSession(app) {
       return true;
     },
     seek() {
-      if (!shared() || singerRec || rec.busy()) return;
+      if (!shared() || singerPhase !== 'off' || rec.busy()) return;
       if (pending || !au.paused) play(au.currentTime);
       else send({ type: 'seek', pos: au.currentTime });
     },
     // the producer's record button records on the singer's computer
     remoteRecord() {
       if (!joined || !producer) return false;
-      if (singerRec || rec.busy()) stopBoth();
+      if (singerPhase !== 'off' || rec.busy()) stopBoth();
       else if (!online() || !peers.singer) toast('The singer is not connected');
       else if (!singerReady) toast('The singer has to turn on the microphone and tick the headphones box first');
       else { cancel(); au.pause(); send({ type: 'record', pos: au.currentTime }); }
       return true;
     },
-    recState(on, pos, wait) { if (joined && !producer) { cancel(); send({ type: 'rec', on, pos, at: now() + wait * 1000 }); hello(); } },
+    remotePause() {
+      if (!joined || !producer) return false;
+      if (singerPhase !== 'off') send({ type: singerPhase === 'rec' ? 'recpause' : 'resume' });
+      return true;
+    },
+    recState(phase, pos, wait) { if (joined && !producer) { cancel(); send({ type: 'rec', phase, pos, at: now() + wait * 1000 }); hello(); } },
+    vocal(bin, v) { if (joined && !producer) send({ type: 'wave', bin, v }); },
+    vocalClear() { if (joined && !producer) send({ type: 'wave', clear: true }); },
     changed: hello,
     songChanged: show,
     take: upload,

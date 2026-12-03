@@ -33,6 +33,8 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Changed on 2026-12-03:** karaoke is now the only view, with a clickable, zoomable waveform under it. The word-timing editor, its preview and the untimed document imports are gone: lyrics must arrive timed, as SRT or JSON. "Create session" stays disabled until lyrics and audio are loaded. The phase 1 notes below describe the earlier two-view design.
 
+**Recording view (2026-12-03):** the waveform is hidden from the singer. The producer sees the beat with a voice row under it, drawn live while the singer records and when a take is played. A recording can be paused and resumed into one continuous take; resuming plays up to 3 s of beat during the count-in. Pause, resume and the voice row travel as the `recpause`, `resume`, `rec` and `wave` messages. Tested locally with a fake microphone.
+
 **API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
 
 **Run locally:** copy `.dev.vars.example` to `.dev.vars`, fill it in, then:

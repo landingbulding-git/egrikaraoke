@@ -34,9 +34,9 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:16px;text-align:center;padding:20px}
 .tl-head{display:flex;gap:10px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);color:var(--mut);font-size:12px;flex-wrap:wrap}
 .tools{display:flex;gap:4px;align-items:center}.tools button{min-height:34px;padding:0 10px}
-#tl{position:relative;height:112px;overflow-x:auto;overflow-y:hidden;background:var(--pan);user-select:none;cursor:pointer}
+#tl{position:relative;height:168px;overflow-x:auto;overflow-y:hidden;background:var(--pan);user-select:none;cursor:pointer}
 #inner{position:relative;height:100%}
-#wave{position:absolute;top:0;height:96px;pointer-events:none}
+#wave{position:absolute;top:0;height:152px;pointer-events:none}
 #ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ph);pointer-events:none}
 #ph::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:var(--ph)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#000;padding:9px 15px;border-radius:7px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
@@ -60,7 +60,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #sGate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:var(--bg);text-align:center}
 #sGate div{display:grid;gap:12px;justify-items:center;padding:20px}#sGate button{min-width:140px;justify-content:center}
 .s-up{margin:0;padding:0 10px;color:var(--sceneb)}
-.is-singer :is(.menu,#rate){display:none}
+.is-singer :is(.menu,#rate,#tl,.tools){display:none}
 .is-producer #rec :is([data-a=mic],[data-a=cal],.r-mic,.r-meter,.r-body label,.r-body small){display:none}
 .is-producer #rec .r-body+.r-takes{display:none}
 #rec>*{flex-shrink:0}
@@ -103,7 +103,7 @@ const fmt=t=>{t=Math.max(0,t||0);const m=Math.floor(t/60);return m+':'+(t-m*60).
 const toast=m=>{const e=$('toast');e.textContent=m;e.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.opacity=0,1800)};
 const r3=x=>Math.round(x*1000)/1000;
 const au=$('au'),tl=$('tl'),inner=$('inner');
-let audioFile=null,pps=110,dur=0,peaks=null,name='';
+let audioFile=null,pps=110,dur=0,peaks=null,voice=[],name='';
 // D.lines: [{section,start,end}] scenes; D.words: [{text,s,e,br}] sorted. A word belongs to the scene containing its start.
 let D={artist:'',title:'',lines:[],words:[]};
 const lineOf=w=>D.lines.findIndex(l=>w.s>=l.start-1e-3&&w.s<l.end);
@@ -131,7 +131,7 @@ async function loadText(f){if(!LYRICS.test(f.name))return toast('Lyrics must be 
   catch(e){return toast('Could not read that file')}
   if(!data.words.length)return toast('No lyrics found in that file');
   useLyrics(data,f.name.replace(/(\.words|\.synced)?\.[^.]+$/i,''))}
-async function loadAudio(f){audioFile=f;au.src=URL.createObjectURL(f);rec.open();$('lbA').classList.add('ok');ready();session?.songChanged();
+async function loadAudio(f){audioFile=f;voice=[];au.src=URL.createObjectURL(f);rec.open();$('lbA').classList.add('ok');ready();session?.songChanged();
   try{const ac=new AudioContext();const buf=await ac.decodeAudioData(await f.arrayBuffer());dur=buf.duration;const ch=buf.getChannelData(0),per=Math.floor(buf.sampleRate/200),n=Math.floor(ch.length/per);
     peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();build()}catch(e){toast('Could not draw the waveform for this file')}}
 const ready=()=>{$('msg').hidden=!!(au.src&&D.words.length);if(!au.src&&D.words.length)$('msg').textContent='Now load the MP3.'};
@@ -143,12 +143,18 @@ document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())ret
 const X=t=>t*pps;
 const total=()=>Math.max(dur,(D.words.length?D.words.at(-1).e:0)+5,30);
 function build(){inner.style.width=X(total())+'px';drawWave()}
-function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=96,dpr=devicePixelRatio||1,sl=tl.scrollLeft;cv.style.left=sl+'px';cv.style.width=W+'px';cv.style.height=H+'px';
+function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=152,dpr=devicePixelRatio||1,sl=tl.scrollLeft;cv.style.left=sl+'px';cv.style.width=W+'px';cv.style.height=H+'px';
   if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
   c.fillStyle='#5b5b66';c.font='11px Inter Tight';const t0=sl/pps,t1=(sl+W)/pps,stepS=pps>=80?1:pps>=30?5:10;
   for(let s=Math.ceil(t0/stepS)*stepS;s<t1;s+=stepS){const x=X(s)-sl;c.fillRect(x,0,1,8);c.fillText(fmt(s).replace(/\.00$/,''),x+3,10)}
   if(pps>=150)for(let s=Math.ceil(t0*10)/10;s<t1;s+=.1){c.fillRect(X(s)-sl,0,1,4)}
-  if(peaks&&dur){c.fillStyle='#3d8f88';const per=peaks.length/dur,mid=56;for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*per),b=Math.floor((sl+x+1)/pps*per);let m=0;for(let i=a;i<=b&&i<peaks.length;i++)if(peaks[i]>m)m=peaks[i];c.fillRect(x,mid-m*36,1,Math.max(1,m*72))}}}
+  if(peaks&&dur){c.fillStyle='#3d8f88';const per=peaks.length/dur,mid=56;for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*per),b=Math.floor((sl+x+1)/pps*per);let m=0;for(let i=a;i<=b&&i<peaks.length;i++)if(peaks[i]>m)m=peaks[i];c.fillRect(x,mid-m*36,1,Math.max(1,m*72))}}
+  // the voice has its own row under the beat: 50 values a second, 0-99
+  c.fillStyle='#2a2a2f';c.fillRect(0,96,W,1);c.fillStyle='#e0a24a';
+  for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b;i++)if(voice[i]>m)m=voice[i];if(m){const y=Math.sqrt(m/99)*24;c.fillRect(x,124-y,1,Math.max(1,y*2))}}
+  c.fillStyle='#8b8b94';c.fillText('Voice',6,109)}
+function drawVoice(first,v){v.forEach((x,i)=>{const b=first+i;if(b>=0&&b<200000)voice[b]=Math.max(voice[b]||0,+x||0)});drawWave()}
+function clearVoice(){voice=[];drawWave()}
 tl.addEventListener('scroll',drawWave);new ResizeObserver(drawWave).observe(tl);
 const zoomTo=(f,anchorX)=>{const ax=anchorX??tl.clientWidth/2,t=(tl.scrollLeft+ax)/pps;pps=Math.min(600,Math.max(15,pps*f));build();tl.scrollLeft=X(t)-ax};
 $('zi').onclick=()=>zoomTo(1.4);$('zo').onclick=()=>zoomTo(1/1.4);
@@ -167,7 +173,8 @@ const drawKara=karaokeView($('kara'));
 let session=null;
 $('kSeek').oninput=e=>{if(!rec.busy())au.currentTime=+e.target.value};
 const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),clock:t=>fmt(t).replace(/\.\d+$/,''),
-  remoteRecord:()=>session?.remoteRecord(),recState:(...a)=>session?.recState(...a),changed:()=>session?.changed(),session:()=>session?.id(),take:t=>session?.take(t),dropped:i=>session?.dropped(i)});
+  vocal:(first,v,live)=>{drawVoice(first,v);if(live)session?.vocal(first,v)},vocalClear:live=>{clearVoice();if(live)session?.vocalClear()},
+  remoteRecord:()=>session?.remoteRecord(),remotePause:()=>session?.remotePause(),recState:(...a)=>session?.recState(...a),changed:()=>session?.changed(),session:()=>session?.id(),take:t=>session?.take(t),dropped:i=>session?.dropped(i)});
 // focus is dropped after seeking so Space keeps playing the song
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 
@@ -210,7 +217,7 @@ let shownT=-1;
   requestAnimationFrame(loop)})();
 build();
 /* ---------- shared session ---------- */
-session=sharedSession({au,rec,toast,setData:useLyrics,loadAudio,data:()=>D,name:()=>name,file:()=>audioFile,download,clock:t=>fmt(t).replace(/\.\d+$/,'')});
+session=sharedSession({au,rec,toast,setData:useLyrics,loadAudio,vocal:drawVoice,vocalClear:clearVoice,data:()=>D,name:()=>name,file:()=>audioFile,download,clock:t=>fmt(t).replace(/\.\d+$/,'')});
 }
 </script>
 </body>

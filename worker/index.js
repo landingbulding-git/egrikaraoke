@@ -179,7 +179,7 @@ export class Session extends DurableObject {
     if (typeof text !== 'string' || text.length > 4000) return;
     let m; try { m = JSON.parse(text); } catch { return; }
     if (m.type === 'ping') return ws.send(JSON.stringify({ type: 'pong', sent: m.sent, now: Date.now() }));
-    if (['play', 'pause', 'seek', 'record', 'stop', 'rec', 'listen', 'note', 'hello'].includes(m.type))
+    if (['play', 'pause', 'seek', 'record', 'recpause', 'resume', 'stop', 'rec', 'wave', 'listen', 'note', 'hello'].includes(m.type))
       this.send({ ...m, by: this.ctx.getTags(ws)[0] }, ws);
   }
   webSocketClose(ws) { this.peers(ws); }

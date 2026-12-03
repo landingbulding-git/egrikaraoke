@@ -3,6 +3,7 @@
 {
 const COUNTIN = 3, TAIL = .6, MAXDELAY = 600;
 const CLICKS = 6, EVERY = .7, QUIET = .3; // delay measurement
+const BINS = 50; // points per second in the drawn voice waveform
 
 // chunks: [{frame,data}] as captured. Returns the audio from startFrame on; dropped blocks stay silent.
 function assemble(chunks, startFrame) {
@@ -13,6 +14,27 @@ function assemble(chunks, startFrame) {
     if (at + c.data.length > 0) out.set(at < 0 ? c.data.subarray(-at) : c.data, Math.max(0, at));
   });
   return out;
+}
+
+// Joins what was captured after a pause onto the take. The new audio belongs `offset` samples into the take, and
+// like all captured audio it arrives `late` samples behind, so the old audio is kept up to offset + late.
+function splice(take, next, offset, late) {
+  if (!take) return next;
+  const cut = offset + late, out = new Float32Array(Math.max(cut, offset + next.length));
+  out.set(take.subarray(0, cut));
+  out.set(next.subarray(Math.min(late, next.length)), cut);
+  return out;
+}
+
+// the loudest value (0-99) in each bin, for samples that begin `start` seconds into the song
+function envelope(samples, rate, start) {
+  const first = Math.floor(start * BINS), per = rate / BINS, v = [];
+  for (let at = 0; at < samples.length; at += per) {
+    let m = 0;
+    for (let i = Math.floor(at); i < Math.min(samples.length, at + per); i++) m = Math.max(m, Math.abs(samples[i]));
+    v.push(Math.round(Math.min(1, m) * 99));
+  }
+  return { first, v };
 }
 
 // A vocal file that starts where the beat starts: silence up to `from` seconds, then the take without the delay.
@@ -73,7 +95,8 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 });`;
 
 // app: { file(), position(), pause(), seek(t), toast(msg), download(name,data,type), clock(t) }
-// and for shared sessions: remoteRecord(), recState(on,from,secondsUntilStart), changed(), session(), take(take), dropped(id)
+// the voice waveform: vocal(firstBin,values,live), vocalClear(live)
+// and for shared sessions: remoteRecord(), remotePause(), recState(phase,position,secondsUntilStart), changed(), session(), take(take), dropped(id)
 function recorder(el, app) {
   el.innerHTML = `<div class="n-head">Recording</div><div class="r-body">
     <button data-a="mic">Turn on microphone</button>
@@ -81,6 +104,7 @@ function recorder(el, app) {
     <div class="r-meter" aria-hidden="true"><i></i></div>
     <label class="r-check"><input type="checkbox" class="r-phones"> I'm wearing wired headphones</label>
     <button data-a="rec" class="r-rec">● Record</button>
+    <button data-a="pause" class="r-pause" hidden></button>
     <p class="r-status" role="status"></p>
     <label>Delay correction <span><input type="number" class="r-delay" min="0" max="${MAXDELAY}" step="1"> ms</span></label>
     <button data-a="cal">Measure delay</button>
@@ -88,21 +112,47 @@ function recorder(el, app) {
   </div><ul class="r-takes"></ul>`;
   const q = s => el.querySelector(s);
   const micSel = q('.r-mic'), meter = q('.r-meter i'), phones = q('.r-phones'), recBtn = q('.r-rec'),
-    status = q('.r-status'), delayIn = q('.r-delay'), list = q('.r-takes');
+    pauseBtn = q('.r-pause'), status = q('.r-status'), delayIn = q('.r-delay'), list = q('.r-takes');
   let ctx, stream, src, tap, capture = null, beat = null, takes = [], song = '';
   let state = 'idle', t0 = 0, from = 0, recSong = '', nodes = [], timer = 0, peak = 0, clipped = false;
+  // the take being recorded: where it starts, where it was paused, its audio so far. lead: beat played before a resume
+  let tk = null, lead = 0, until = Infinity, live = null;
   const stored = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   delayIn.value = stored('karaoke-delay') ?? 0;
   const delay = v => Math.min(MAXDELAY, Math.max(0, Math.round(+v || 0)));
   const setDelay = v => { delayIn.value = delay(v); store('karaoke-delay', delayIn.value); };
 
+  const phaseOf = s => s === 'rec' ? 'rec' : ['pausing', 'paused', 'resuming'].includes(s) ? 'paused' : 'off';
+  function buttons(phase, idle) {
+    recBtn.textContent = idle && phase === 'off' ? '● Record' : '■ Stop';
+    pauseBtn.hidden = phase === 'off';
+    pauseBtn.textContent = phase === 'rec' ? '❚❚ Pause' : '▶ Resume';
+  }
   function set(s, msg = '') {
-    const was = state;
+    const was = phaseOf(state), now = phaseOf(s);
     state = s; status.textContent = msg;
-    if ((was === 'rec') !== (s === 'rec')) app.recState?.(s === 'rec', from, s === 'rec' ? t0 - ctx.currentTime : 0);
-    recBtn.textContent = s === 'idle' ? '● Record' : '■ Stop';
+    if (was !== now) app.recState?.(now, now === 'rec' ? from - lead : now === 'paused' ? tk.at : tk?.start ?? from, now === 'rec' ? t0 - lead - ctx.currentTime : 0);
+    buttons(now, s === 'idle');
+    pauseBtn.disabled = s === 'pausing' || s === 'resuming';
     el.querySelectorAll('[data-a=mic],[data-a=cal],.r-mic,.r-delay').forEach(n => n.disabled = s !== 'idle');
+  }
+
+  // while recording, the voice is drawn a few times a second, shifted back by the computer's delay
+  function sketch({ frame, data }) {
+    const pos = frame / ctx.sampleRate - t0 + from - tk.delay / 1000;
+    if (pos < from || pos > until) return;
+    const bin = Math.floor(pos * BINS);
+    live ||= { first: bin, v: [] };
+    let m = 0;
+    for (const x of data) m = Math.max(m, Math.abs(x));
+    const i = Math.max(0, bin - live.first);
+    live.v[i] = Math.max(live.v[i] || 0, Math.round(Math.min(1, m) * 99));
+    if (live.v.length >= 10) flush();
+  }
+  function flush() {
+    if (live) app.vocal?.(live.first, Array.from(live.v, x => x || 0), true);
+    live = null;
   }
 
   async function audio() {
@@ -126,12 +176,12 @@ function recorder(el, app) {
     micOff();
     stream = next;
     const track = stream.getAudioTracks()[0];
-    track.onended = () => { app.toast('The microphone was disconnected'); stop(); micOff(); };
+    track.onended = () => { app.toast('The microphone was disconnected'); if (state === 'rec') stop(); micOff(); };
     src = ctx.createMediaStreamSource(stream);
     tap = new AudioWorkletNode(ctx, 'tap', { channelCount: 1, channelCountMode: 'explicit' });
     tap.port.onmessage = ({ data }) => {
       for (const x of data.data) peak = Math.max(peak, Math.abs(x));
-      if (capture) { capture.push(data); if (state === 'rec' && peak > .99) clipped = true; }
+      if (capture) { capture.push(data); if (state === 'rec' && peak > .99) clipped = true; if (tk) sketch(data); }
     };
     src.connect(tap); tap.connect(ctx.destination); // the tap outputs silence; connecting it keeps it running
     const now = track.getSettings();
@@ -170,6 +220,16 @@ function recorder(el, app) {
   const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); };
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
+  // count in, then play the beat and capture. lead: seconds of beat heard before the capture position
+  function roll(buffer, position, before) {
+    from = position; lead = before; until = Infinity; live = null;
+    t0 = frameAfter(COUNTIN + .1);
+    capture = [];
+    for (let i = COUNTIN; i > 0; i--) click(t0 - i, .25);
+    play(buffer, t0 - lead, from - lead).onended = () => stop();
+    set('rec');
+  }
+
   async function record(at) {
     if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
     set('busy', 'Getting ready…');
@@ -178,35 +238,81 @@ function recorder(el, app) {
     if (state !== 'busy') return; // stopped while getting ready
     recSong = song;
     app.pause();
-    const wanted = at ?? app.position();
-    from = wanted < buffer.duration - 1 ? wanted : 0;
-    t0 = frameAfter(COUNTIN + .1);
-    capture = []; clipped = false;
-    for (let i = COUNTIN; i > 0; i--) click(t0 - i, .25);
-    play(buffer, t0, from).onended = () => stop();
-    set('rec');
+    const wanted = at ?? app.position(), start = wanted < buffer.duration - 1 ? wanted : 0;
+    tk = { start, at: start, raw: null, delay: delay(delayIn.value) };
+    clipped = false;
+    app.vocalClear?.(true);
+    roll(buffer, start, 0);
+  }
+
+  // adds what was just captured to the take
+  function commit() {
+    flush();
+    const rate = ctx.sampleRate;
+    tk.raw = splice(tk.raw, assemble(capture, Math.round(t0 * rate)), Math.round((from - tk.start) * rate), Math.round(tk.delay / 1000 * rate));
+    capture = null;
+  }
+
+  const PAUSED = 'Paused. Resume continues the same take, Stop saves it.';
+  // ends the running segment. The last words are still on their way in, because of the delay
+  function cutOff(next, msg, then) {
+    silence();
+    if (ctx.currentTime <= t0) {
+      capture = null;
+      if (!tk.raw) { set('idle', 'Cancelled'); tk = null; return; }
+      app.seek(tk.at); set(next, msg); return then?.(false);
+    }
+    until = tk.at = from + ctx.currentTime - t0;
+    app.seek(tk.at); set(next, msg);
+    timer = setTimeout(() => { commit(); then?.(true); }, TAIL * 1000);
+  }
+
+  function pause() {
+    if (state !== 'rec') return;
+    cutOff('pausing', 'Pausing…', () => set('paused', PAUSED));
+  }
+
+  async function resume() {
+    if (state !== 'paused') return 'The take is not paused';
+    try {
+      if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
+      set('resuming', 'Getting ready…');
+      if (!stream) await micOn();
+      const buffer = await loadBeat();
+      if (state !== 'resuming') return null;
+      if (tk.at >= buffer.duration - .1) { stop(); return null; }
+      app.pause();
+      // the beat starts during the count-in, so the singer comes back in with it
+      roll(buffer, tk.at, Math.min(COUNTIN, tk.at));
+      return null;
+    } catch (e) {
+      silence(); capture = null;
+      set('paused', explain(e));
+      return status.textContent;
+    }
   }
 
   function stop() {
     if (state === 'busy') { silence(); return set('idle'); }
     if (state === 'play') { silence(); app.seek(from); return set('idle'); }
     if (state === 'cal') { silence(); capture = null; return set('idle', 'Measurement cancelled'); }
-    if (state !== 'rec') return;
-    silence();
-    if (ctx.currentTime <= t0) { capture = null; return set('idle', 'Cancelled'); }
-    set('saving', 'Saving the take…');
-    // the last words are still on their way in, because of the delay
-    timer = setTimeout(save, TAIL * 1000);
+    const saving = 'Saving the take…';
+    if (state === 'rec') return cutOff('saving', saving, save);
+    if (state === 'paused' || state === 'resuming') { silence(); capture = null; set('saving', saving); return save(); }
+    if (state === 'pausing') {
+      clearTimeout(timer); set('saving', saving);
+      timer = setTimeout(() => { commit(); save(); }, TAIL * 1000);
+    }
   }
 
   async function save() {
-    const raw = assemble(capture, Math.round(t0 * ctx.sampleRate));
-    capture = null;
-    app.seek(from);
-    if (raw.length < ctx.sampleRate / 2) return set('idle', 'Nothing was recorded. Check the microphone.');
+    const { raw, start, delay: late } = tk;
+    tk = null;
+    app.seek(start);
+    if (!raw || raw.length < ctx.sampleRate / 2) return set('idle', 'Nothing was recorded. Check the microphone.');
     // another beat may have been loaded while the tail was coming in
     const same = recSong === song, number = same ? takes.reduce((m, t) => Math.max(m, t.number), 0) + 1 : Date.now() % 100000;
-    const take = { id: Date.now(), song: recSong, number, from, rate: ctx.sampleRate, delay: delay(delayIn.value), clipped, raw, session: app.session?.() || undefined };
+    const take = { id: Date.now(), song: recSong, number, from: start, rate: ctx.sampleRate, delay: late, clipped, raw, session: app.session?.() || undefined };
     if (same) { takes.push(take); draw(); }
     set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : 'Take saved');
     try { await tx('readwrite', s => s.put(take)); }
@@ -214,11 +320,19 @@ function recorder(el, app) {
     app.take?.(take);
   }
 
+  // draws a finished take while it is played back
+  function reveal(samples, rate, start) {
+    const { first, v } = envelope(samples, rate, start);
+    app.vocalClear?.(false);
+    app.vocal?.(first, v, false);
+  }
+
   async function listen(take) {
     set('busy', 'Loading…');
     const buffer = await loadBeat();
     if (state !== 'busy') return;
     app.pause();
+    reveal(take.raw.subarray(Math.round(take.delay / 1000 * take.rate)), take.rate, take.from);
     const voice = ctx.createBuffer(1, take.raw.length, take.rate);
     voice.copyToChannel(take.raw, 0);
     from = take.from; t0 = frameAfter(.15);
@@ -239,6 +353,7 @@ function recorder(el, app) {
     const voice = await ctx.decodeAudioData(await fetchData());
     if (state !== 'busy' || mine !== asked) return;
     app.pause();
+    reveal(voice.getChannelData(0).subarray(Math.round(start * voice.sampleRate)), voice.sampleRate, start);
     const wait = due();
     from = start + Math.max(0, .1 - wait); t0 = frameAfter(Math.max(.1, wait));
     if (from >= voice.duration) return set('idle');
@@ -286,11 +401,9 @@ function recorder(el, app) {
     } catch (e) { app.toast('Saved takes could not be read'); }
   }
 
-  const fail = e => {
-    silence(); capture = null;
-    set('idle', e.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it in the address bar and try again.'
-      : e.name === 'NotFoundError' ? 'No microphone found. Connect one and try again.' : e.message);
-  };
+  const explain = e => e.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it in the address bar and try again.'
+    : e.name === 'NotFoundError' ? 'No microphone found. Connect one and try again.' : e.message;
+  const fail = e => { silence(); capture = null; set('idle', explain(e)); tk = null; };
   const run = f => Promise.resolve().then(f).catch(fail);
 
   el.addEventListener('click', e => {
@@ -301,6 +414,10 @@ function recorder(el, app) {
     if (a === 'rec') {
       if (app.remoteRecord?.()) return;
       return state === 'idle' ? run(() => record()) : stop();
+    }
+    if (a === 'pause') {
+      if (app.remotePause?.()) return;
+      return state === 'paused' ? resume() : pause();
     }
     if (a === 'play' && state === 'play') return stop();
     if (state !== 'idle') return app.toast('Stop first');
@@ -328,7 +445,7 @@ function recorder(el, app) {
     else if (e.target === phones) app.changed?.();
     e.target.blur();
   });
-  addEventListener('beforeunload', e => { if (state === 'rec' || state === 'saving') e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (phaseOf(state) !== 'off' || state === 'saving') e.preventDefault(); });
 
   (function level() {
     meter.style.width = Math.min(100, Math.sqrt(peak) * 100) + '%';
@@ -345,7 +462,9 @@ function recorder(el, app) {
   return {
     open, stop, listenShared: (...a) => listenShared(...a).catch(fail),
     busy: () => state !== 'idle',
-    recording: () => state === 'rec',
+    pause, resume,
+    phase: () => phaseOf(state),
+    recording: () => phaseOf(state) !== 'off',
     ready: () => !!stream && phones.checked,
     unlock: () => { audio().catch(() => {}); },
     // returns the reason when recording couldn't start
@@ -355,7 +474,7 @@ function recorder(el, app) {
       try { await record(at); return null; } catch (e) { fail(e); return status.textContent; }
     },
     // the singer is recording, as seen from the producer's computer
-    remote: on => { if (state === 'idle') recBtn.textContent = on ? '■ Stop' : '● Record'; },
+    remote: phase => { if (state === 'idle') { buttons(phase, true); pauseBtn.disabled = false; } },
     // the file to upload or download: it starts where the beat starts
     wav: t => { const samples = alignTake(t.raw, t.rate, t.from, t.delay); return { data: encodeWav(samples, t.rate), from: t.from, length: Math.max(0, samples.length / t.rate - t.from) }; },
     pending: async id => (await tx('readonly', s => s.getAll())).filter(t => t.session === id && !t.sent),
@@ -370,6 +489,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { assemble, alignTake, encodeWav, measureDelay };
+if (typeof module !== 'undefined') module.exports = { assemble, splice, envelope, alignTake, encodeWav, measureDelay };
 else window.recorder = recorder;
 }
