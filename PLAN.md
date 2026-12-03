@@ -37,7 +37,39 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **One vocal (2026-12-03):** there is no Stop button, only Record and Pause. Each song in a session has one vocal file, and every recording writes into it from wherever the song is, after up to 3 s of beat as a count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part. Each pause saves and uploads the whole file again. The producer deletes it to start over. The delay correction applies to the whole vocal. Not tested before deploying.
 
-**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
+## Multiple vocal rows (agreed 2026-12-03; step 1 built, not yet tested)
+
+A row is a separate vocal track with its own audio. Producers may need 150 or more.
+
+**Behavior:**
+- Add a row ("+ Row", below the selected one). The producer has to name it; an empty name is not accepted.
+- Switch by clicking or with the up and down keys, rename by double-clicking, search by name (Enter selects the first match, Esc clears), delete after a confirmation.
+- Record writes into the selected row only, as the single vocal works now. No switching while recording.
+- Only the producer manages rows. The singer keeps the karaoke view and sees which row they are recording into.
+- While recording, the singer hears only the beat.
+- A producer button plays the song with every row that is not muted, on the producer's computer. Each row has mute and solo, plus "Mute all". New rows start unmuted.
+- The existing vocal of a session becomes "Row 1".
+
+**Producer's screen:** the beat is pinned on top of a scrollable list of rows. The whole waveform panel is resized by dragging a simple handle on its top edge.
+
+**Needed for 150+ rows:**
+- Store and upload each row trimmed to its own audio with its start time, not padded from 0:00.
+- Keep small waveform previews for all rows; load audio only for rows being recorded or played.
+
+**Downloads (the producer uses FL Studio):**
+- All rows: a ZIP with one WAV per row, named after the row with its number in front.
+- The full song: one WAV mixing the beat with all rows that are not muted, turned down if it would clip.
+- Alignment in FL Studio: no documentation found that FL Studio places a WAV by its Broadcast WAV timestamp. Proposed instead (to be confirmed): every row file starts at 0:00 of the song, so dropping them at the start lines them up. The ZIP compresses the silence, but unpacked, 150 rows of a 4-minute song take about 5 GB.
+
+**Build order:**
+1. Rows (add with a name, select, rename, delete, record into the selected one), trimmed storage, resizable panel.
+2. Scrollable list and search, tried with 150+ rows.
+3. Playing the song with the vocals, mute and solo.
+4. Downloads: all rows, and the full song.
+
+**Not yet:** folding groups (verse, chorus, harmonies).
+
+**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `PUT`/`DELETE .../rows/:rowId` (`{name,after}`); `PUT .../selected` (`{row}`); `GET`/`PUT .../takes/:rowId` (headers `x-from`, `x-length`) and `.../takes/:rowId/peaks`; `GET .../ws`.
 
 **Run locally:** copy `.dev.vars.example` to `.dev.vars`, fill it in, then:
 
@@ -125,7 +157,7 @@ A 4-minute take is about 35 MB. Uploads go through the worker, which caps files 
 
 ## Code structure
 
-The app is in `public/`: `index.html` (page, lyric import, waveform), `karaoke.js`, `record.js` and `session.js`. The server is `worker/index.js`.
+The app is in `public/`: `index.html` (page, lyric import, waveform), `karaoke.js`, `record.js`, `rows.js` (vocal rows) and `session.js`. The server is `worker/index.js`.
 
 ## Assumptions to confirm
 

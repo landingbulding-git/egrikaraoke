@@ -34,21 +34,34 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:16px;text-align:center;padding:20px}
 .tl-head{display:flex;gap:10px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);color:var(--mut);font-size:12px;flex-wrap:wrap}
 .tools{display:flex;gap:4px;align-items:center}.tools button{min-height:34px;padding:0 10px}
-#tl{position:relative;height:168px;overflow-x:auto;overflow-y:hidden;background:var(--pan);user-select:none;cursor:pointer}
+#panel{display:flex;flex-direction:column;height:300px}
+#grip{display:grid;place-items:center;height:11px;border-top:1px solid var(--line);background:var(--pan);cursor:ns-resize;touch-action:none}
+#grip::after{content:"";width:48px;height:3px;border-radius:2px;background:var(--mut)}#grip:hover::after{background:var(--ink)}
+#area{display:flex;flex:1;min-height:0;background:var(--pan)}
+#side{display:flex;flex-direction:column;width:clamp(150px,18vw,240px);border-right:1px solid var(--line)}
+.side-beat{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px;height:96px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
+.side-beat button{min-height:28px;padding:0 10px;color:var(--ink)}
+#rowList{position:relative;flex:1;min-height:0;margin:0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:thin}
+#rowList li{display:flex;align-items:center;gap:8px;height:34px;padding:0 4px 0 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+#rowList li.on{background:#35b3a933;box-shadow:inset 3px 0 var(--wordb)}
+#rowList small{color:var(--mut);font-variant-numeric:tabular-nums}#rowList span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rowList button{min-height:24px;padding:0 7px;border:0;background:none;color:var(--mut)}#rowList button:hover{color:var(--ph)}
+#tl{position:relative;flex:1;overflow-x:auto;overflow-y:hidden;user-select:none;cursor:pointer}
 #inner{position:relative;height:100%}
-#wave{position:absolute;top:0;height:152px;pointer-events:none}
+#wave{position:absolute;top:0;pointer-events:none}
 #ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ph);pointer-events:none}
 #ph::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:var(--ph)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#000;padding:9px 15px;border-radius:7px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:700px){.clock{min-width:0}.mid{flex-direction:column}}
 #rec{display:flex;flex-direction:column;width:clamp(230px,26vw,320px);min-height:0;overflow:auto;border-left:1px solid var(--line);background:var(--pan)}
-.r-body{display:grid;gap:8px;padding:10px}.r-body small,#rec li small{color:var(--mut)}.r-body button{justify-content:center}.r-body select{width:100%}
-.r-body label,#rec li label{display:flex;justify-content:space-between;align-items:center;gap:8px}.r-body .r-check,#rec li label{justify-content:flex-start}
+.r-body{display:grid;gap:8px;padding:10px}.r-body small,.r-row small{color:var(--mut)}.r-body button{justify-content:center}.r-body select{width:100%}
+.r-body label{display:flex;justify-content:space-between;align-items:center;gap:8px}.r-body .r-check{justify-content:flex-start}
 #rec input[type=number]{width:70px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
 #rec .r-rec{border-color:var(--ph);font-weight:600}.r-status{margin:0;min-height:1.4em;color:var(--sceneb)}
 .r-meter{height:8px;border-radius:4px;background:var(--bg);overflow:hidden}.r-meter i{display:block;height:100%;width:0;background:var(--wordb)}.r-meter i.hot{background:var(--ph)}
-.r-takes{margin:0;padding:0;list-style:none}.r-takes li{display:grid;gap:6px;padding:10px;border-top:1px solid var(--line)}.r-takes li div{display:flex;flex-wrap:wrap;gap:4px}.r-takes button{min-height:28px;padding:0 8px;font-size:12px}
+.r-row{display:grid;gap:4px;padding:10px;border-bottom:1px solid var(--line)}.r-row b{font-size:18px;overflow-wrap:anywhere}
+.r-row div{display:flex;flex-wrap:wrap;gap:4px}.r-row button{min-height:28px;padding:0 8px;font-size:12px}
 @media(max-width:700px){#rec{width:auto;height:50%;border-left:0;border-top:1px solid var(--line)}}
 #kara{display:flex;position:absolute;inset:0;flex-direction:column;justify-content:center;align-items:center;gap:3cqw;padding:4cqw;background:#000a;text-align:center;font-weight:600;container-type:size}
 .k-count{min-height:1.4em;font-size:3cqw;color:var(--sceneb)}
@@ -60,9 +73,9 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #sGate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:var(--bg);text-align:center}
 #sGate div{display:grid;gap:12px;justify-items:center;padding:20px}#sGate button{min-width:140px;justify-content:center}
 .s-up{margin:0;padding:0 10px;color:var(--sceneb)}
-.is-singer :is(.menu,#rate,#tl,.tools){display:none}
+.is-singer :is(.menu,#rate,#grip,#area,.tools){display:none}
+.is-singer #panel{height:auto!important;border-top:1px solid var(--line)}
 .is-producer #rec :is([data-a=mic],[data-a=cal],.r-mic,.r-meter,.r-body label,.r-body small){display:none}
-.is-producer #rec .r-body+.r-takes{display:none}
 #rec>*{flex-shrink:0}
 </style>
 </head>
@@ -83,18 +96,23 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 </nav>
 <div class="mid"><div class="mon-wrap"><div class="mon" id="mon"><div class="msg" id="msg">Load the timed lyrics (SRT or JSON) and the MP3 (or drop them here).</div><div id="kara"></div></div></div>
   <aside id="rec" aria-label="Recording"></aside></div>
-<div>
+<div id="panel">
+  <div id="grip" role="separator" aria-orientation="horizontal" title="Drag to resize"></div>
   <div class="tl-head">
     <button id="play">Play</button><span class="clock" id="clock">0:00.00</span>
     <select id="rate" aria-label="Speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
     <input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
     <div class="tools"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
-  <div id="tl" title="Click to jump · ⌘/Ctrl + wheel to zoom"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
+  <div id="area">
+    <div id="side"><div class="side-beat">Beat<button id="addRow">+ Row</button></div><ul id="rowList" aria-label="Vocal rows"></ul></div>
+    <div id="tl" title="Click to jump · ⌘/Ctrl + wheel to zoom"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
+  </div>
 </div>
 <div id="toast"></div>
 <audio id="au" preload="auto"></audio>
 <script src="karaoke.js"></script>
 <script src="record.js"></script>
+<script src="rows.js"></script>
 <script src="session.js"></script>
 <script>
 {
@@ -102,8 +120,8 @@ const $=id=>document.getElementById(id);
 const fmt=t=>{t=Math.max(0,t||0);const m=Math.floor(t/60);return m+':'+(t-m*60).toFixed(2).padStart(5,'0')};
 const toast=m=>{const e=$('toast');e.textContent=m;e.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.opacity=0,1800)};
 const r3=x=>Math.round(x*1000)/1000;
-const au=$('au'),tl=$('tl'),inner=$('inner');
-let audioFile=null,pps=110,dur=0,peaks=null,voice=[],name='';
+const au=$('au'),tl=$('tl'),inner=$('inner'),rowList=$('rowList');
+let audioFile=null,pps=110,dur=0,peaks=null,name='',rows=null;
 // D.lines: [{section,start,end}] scenes; D.words: [{text,s,e,br}] sorted. A word belongs to the scene containing its start.
 let D={artist:'',title:'',lines:[],words:[]};
 const lineOf=w=>D.lines.findIndex(l=>w.s>=l.start-1e-3&&w.s<l.end);
@@ -131,7 +149,7 @@ async function loadText(f){if(!LYRICS.test(f.name))return toast('Lyrics must be 
   catch(e){return toast('Could not read that file')}
   if(!data.words.length)return toast('No lyrics found in that file');
   useLyrics(data,f.name.replace(/(\.words|\.synced)?\.[^.]+$/i,''))}
-async function loadAudio(f){audioFile=f;voice=[];au.src=URL.createObjectURL(f);rec.open();$('lbA').classList.add('ok');ready();session?.songChanged();
+async function loadAudio(f){audioFile=f;au.src=URL.createObjectURL(f);rec.open();if(!session?.id())rows.openLocal();$('lbA').classList.add('ok');ready();session?.songChanged();
   try{const ac=new AudioContext();const buf=await ac.decodeAudioData(await f.arrayBuffer());dur=buf.duration;const ch=buf.getChannelData(0),per=Math.floor(buf.sampleRate/200),n=Math.floor(ch.length/per);
     peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();build()}catch(e){toast('Could not draw the waveform for this file')}}
 const ready=()=>{$('msg').hidden=!!(au.src&&D.words.length);if(!au.src&&D.words.length)$('msg').textContent='Now load the MP3.'};
@@ -143,27 +161,42 @@ document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())ret
 const X=t=>t*pps;
 const total=()=>Math.max(dur,(D.words.length?D.words.at(-1).e:0)+5,30);
 function build(){inner.style.width=X(total())+'px';drawWave()}
-function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=152,dpr=devicePixelRatio||1,sl=tl.scrollLeft;cv.style.left=sl+'px';cv.style.width=W+'px';cv.style.height=H+'px';
-  if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+const BEAT=96; // height of the beat, which stays on top while the rows scroll under it
+function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=devicePixelRatio||1,sl=tl.scrollLeft;if(!W||!H)return;cv.style.left=sl+'px';cv.style.width=W+'px';cv.style.height=H+'px';
+  // the list ends where the waveform's scrollbar begins
+  rowList.style.marginBottom=tl.offsetHeight-H+'px';
+  if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
   c.fillStyle='#5b5b66';c.font='11px Inter Tight';const t0=sl/pps,t1=(sl+W)/pps,stepS=pps>=80?1:pps>=30?5:10;
   for(let s=Math.ceil(t0/stepS)*stepS;s<t1;s+=stepS){const x=X(s)-sl;c.fillRect(x,0,1,8);c.fillText(fmt(s).replace(/\.00$/,''),x+3,10)}
   if(pps>=150)for(let s=Math.ceil(t0*10)/10;s<t1;s+=.1){c.fillRect(X(s)-sl,0,1,4)}
   if(peaks&&dur){c.fillStyle='#3d8f88';const per=peaks.length/dur,mid=56;for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*per),b=Math.floor((sl+x+1)/pps*per);let m=0;for(let i=a;i<=b&&i<peaks.length;i++)if(peaks[i]>m)m=peaks[i];c.fillRect(x,mid-m*36,1,Math.max(1,m*72))}}
-  // the voice has its own row under the beat: 50 values a second, 0-99
-  c.fillStyle='#2a2a2f';c.fillRect(0,96,W,1);c.fillStyle='#e0a24a';
-  for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b;i++)if(voice[i]>m)m=voice[i];if(m){const y=Math.sqrt(m/99)*24;c.fillRect(x,124-y,1,Math.max(1,y*2))}}
-  c.fillStyle='#8b8b94';c.fillText('Voice',6,109)}
-function drawVoice(first,v){v.forEach((x,i)=>{const b=first+i;if(b>=0&&b<200000)voice[b]=+x||0});drawWave()}
-function clearVoice(){voice=[];drawWave()}
+  c.fillStyle='#2a2a2f';c.fillRect(0,BEAT-1,W,1);
+  if(!rows)return;
+  // only the rows in view are drawn: 50 values a second, 0-99
+  const list=rows.list(),top=rowList.scrollTop;c.save();c.beginPath();c.rect(0,BEAT,W,H-BEAT);c.clip();
+  for(let n=Math.floor(top/ROW_HEIGHT);n<list.length;n++){const y=BEAT+n*ROW_HEIGHT-top;if(y>=H)break;
+    if(list[n].id===rows.selected()){c.fillStyle='#35b3a922';c.fillRect(0,y,W,ROW_HEIGHT)}
+    c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);c.fillStyle='#e0a24a';const v=rows.peaks(list[n].id),mid=y+ROW_HEIGHT/2;
+    for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}}
+  c.restore()}
+// the song and the rows stay put while someone is recording
+const locked=()=>rec.busy()||!!session?.recording();
+rowList.addEventListener('scroll',drawWave);
 tl.addEventListener('scroll',drawWave);new ResizeObserver(drawWave).observe(tl);
 const zoomTo=(f,anchorX)=>{const ax=anchorX??tl.clientWidth/2,t=(tl.scrollLeft+ax)/pps;pps=Math.min(600,Math.max(15,pps*f));build();tl.scrollLeft=X(t)-ax};
 $('zi').onclick=()=>zoomTo(1.4);$('zo').onclick=()=>zoomTo(1/1.4);
-tl.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoomTo(e.deltaY<0?1.15:1/1.15,e.clientX-tl.getBoundingClientRect().left)}else if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();tl.scrollLeft+=e.deltaY}},{passive:false});
+tl.addEventListener('wheel',e=>{const r=tl.getBoundingClientRect(),vertical=Math.abs(e.deltaY)>Math.abs(e.deltaX);
+  if(e.ctrlKey||e.metaKey){e.preventDefault();zoomTo(e.deltaY<0?1.15:1/1.15,e.clientX-r.left)}
+  // over the rows the wheel scrolls through them; over the beat, or with Shift, along the song
+  else if(vertical&&!e.shiftKey&&e.clientY-r.top>BEAT){e.preventDefault();rowList.scrollTop+=e.deltaY}
+  else if(vertical){e.preventDefault();tl.scrollLeft+=e.deltaY}},{passive:false});
 // press or drag on the waveform to jump; the other computer follows once you let go
 let scrubbing=false;
 tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
   // below clientHeight is the scrollbar
-  if(rec.busy()||e.button||e.clientY-r.top>tl.clientHeight)return;
+  const y=e.clientY-r.top;
+  if(locked()||e.button||y>tl.clientHeight)return;
+  const row=y>BEAT&&rows.list()[Math.floor((y-BEAT+rowList.scrollTop)/ROW_HEIGHT)];if(row)rows.select(row.id);
   const seek=ev=>{au.currentTime=Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps)};scrubbing=true;seek(e);
   const up=()=>{scrubbing=false;removeEventListener('pointermove',seek);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);session?.seek()};
   addEventListener('pointermove',seek);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
@@ -171,10 +204,13 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
 /* ---------- karaoke ---------- */
 const drawKara=karaokeView($('kara'));
 let session=null;
-$('kSeek').oninput=e=>{if(!rec.busy())au.currentTime=+e.target.value};
-const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),clock:t=>fmt(t).replace(/\.\d+$/,''),
-  vocal:(first,v,live)=>{drawVoice(first,v);if(live)session?.vocal(first,v)},vocalClear:live=>{clearVoice();if(live)session?.vocalClear()},
-  remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),recState:(...a)=>session?.recState(...a),changed:()=>session?.changed(),session:()=>session?.id(),take:t=>session?.take(t),dropped:i=>session?.dropped(i)});
+$('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
+const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
+  row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:()=>rows.saved(),
+  recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
+  remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t)});
+rows=vocalRows({list:rowList,card:$('rec').querySelector('.r-row'),rec,toast,locked,session:()=>session?.id(),redraw:()=>drawWave()});
+$('addRow').onclick=e=>{e.target.blur();rows.add()};
 // focus is dropped after seeking so Space keeps playing the song
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 
@@ -186,7 +222,17 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summar
   if(k===' '){e.preventDefault();playPause()}
   else if(k==='Escape'){if(rec.busy())rec.stop()}
   else if(k==='+'||k==='=')zoomTo(1.4);else if(k==='-')zoomTo(1/1.4);
-  else if(!rec.busy()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5));session?.seek()}});
+  else if((k==='ArrowUp'||k==='ArrowDown')&&!session?.singer()){e.preventDefault();rows.step(k==='ArrowUp'?-1:1)}
+  else if(!locked()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5));session?.seek()}});
+
+/* ---------- panel size: drag its top edge ---------- */
+const panel=$('panel'),grip=$('grip');
+const setHeight=h=>panel.style.height=Math.max(190,Math.min(innerHeight-180,h))+'px';
+let wanted=300;try{wanted=+localStorage.getItem('karaoke-panel')||wanted}catch(e){}
+setHeight(wanted);addEventListener('resize',()=>setHeight(wanted));
+grip.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();grip.setPointerCapture(e.pointerId);const y=e.clientY,h=panel.offsetHeight;
+  grip.onpointermove=m=>{wanted=h+y-m.clientY;setHeight(wanted)};
+  grip.onlostpointercapture=()=>{grip.onpointermove=grip.onlostpointercapture=null;wanted=panel.offsetHeight;try{localStorage.setItem('karaoke-panel',wanted)}catch(err){}}});
 
 /* ---------- menus ---------- */
 const menus=[...document.querySelectorAll('.menu')];
@@ -217,7 +263,7 @@ let shownT=-1;
   requestAnimationFrame(loop)})();
 build();
 /* ---------- shared session ---------- */
-session=sharedSession({au,rec,toast,setData:useLyrics,loadAudio,vocal:drawVoice,vocalClear:clearVoice,data:()=>D,name:()=>name,file:()=>audioFile,download,clock:t=>fmt(t).replace(/\.\d+$/,'')});
+session=sharedSession({au,rec,rows,toast,setData:useLyrics,loadAudio,data:()=>D,name:()=>name,file:()=>audioFile,download});
 }
 </script>
 </body>
