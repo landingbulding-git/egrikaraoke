@@ -167,7 +167,7 @@ function sharedSession(app) {
   /* ---------- rows ---------- */
   function apply(s) {
     // the producer deleted these: the singer's copies go too
-    if (!producer) for (const r of app.rows.list()) if (!s.rows.some(x => x.id === r.id)) rec.forget(r.id).catch(() => {});
+    if (!producer) for (const r of app.rows.all()) if (!s.rows.some(x => x.id === r.id)) rec.forget(r.id).catch(() => {});
     app.rows.set(s);
   }
   async function edit(path, method, body) {

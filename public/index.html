@@ -39,7 +39,10 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #grip::after{content:"";width:48px;height:3px;border-radius:2px;background:var(--mut)}#grip:hover::after{background:var(--ink)}
 #area{display:flex;flex:1;min-height:0;background:var(--pan)}
 #side{display:flex;flex-direction:column;width:clamp(150px,18vw,240px);border-right:1px solid var(--line)}
-.side-beat{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px;height:96px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
+.side-beat{display:flex;flex-direction:column;justify-content:center;gap:8px;height:96px;flex-shrink:0;padding:0 8px;border-bottom:1px solid var(--line);color:var(--mut)}
+.side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
+#rowSearch{width:100%;min-height:30px;padding:0 8px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+#rowList li.none{color:var(--mut);cursor:default}
 .side-beat button{min-height:28px;padding:0 10px;color:var(--ink)}
 #rowList{position:relative;flex:1;min-height:0;margin:0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:thin}
 #rowList li{display:flex;align-items:center;gap:8px;height:34px;padding:0 4px 0 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
@@ -104,7 +107,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
     <input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
     <div class="tools"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
   <div id="area">
-    <div id="side"><div class="side-beat">Beat<button id="addRow">+ Row</button></div><ul id="rowList" aria-label="Vocal rows"></ul></div>
+    <div id="side"><div class="side-beat"><div>Beat<button id="addRow">+ Row</button></div><input id="rowSearch" type="search" placeholder="Search rows" aria-label="Search rows by name" autocomplete="off"></div><ul id="rowList" aria-label="Vocal rows"></ul></div>
     <div id="tl" title="Click to jump · ⌘/Ctrl + wheel to zoom"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
@@ -179,9 +182,12 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
     c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);c.fillStyle='#e0a24a';const v=rows.peaks(list[n].id),mid=y+ROW_HEIGHT/2;
     for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}}
   c.restore()}
+// many changes in a row (scrolling, previews arriving) are drawn once per frame
+let frame=0;
+const redraw=()=>{frame||=requestAnimationFrame(()=>{frame=0;drawWave()})};
 // the song and the rows stay put while someone is recording
 const locked=()=>rec.busy()||!!session?.recording();
-rowList.addEventListener('scroll',drawWave);
+rowList.addEventListener('scroll',redraw);
 tl.addEventListener('scroll',drawWave);new ResizeObserver(drawWave).observe(tl);
 const zoomTo=(f,anchorX)=>{const ax=anchorX??tl.clientWidth/2,t=(tl.scrollLeft+ax)/pps;pps=Math.min(600,Math.max(15,pps*f));build();tl.scrollLeft=X(t)-ax};
 $('zi').onclick=()=>zoomTo(1.4);$('zo').onclick=()=>zoomTo(1/1.4);
@@ -209,7 +215,7 @@ const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,p
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:()=>rows.saved(),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
   remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t)});
-rows=vocalRows({list:rowList,card:$('rec').querySelector('.r-row'),rec,toast,locked,session:()=>session?.id(),redraw:()=>drawWave()});
+rows=vocalRows({list:rowList,search:$('rowSearch'),card:$('rec').querySelector('.r-row'),rec,toast,locked,session:()=>session?.id(),redraw});
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 // focus is dropped after seeking so Space keeps playing the song
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
@@ -220,7 +226,7 @@ $('play').onclick=playPause;
 $('rate').onchange=e=>au.playbackRate=+e.target.value;
 addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summary'))return;const k=e.key;
   if(k===' '){e.preventDefault();playPause()}
-  else if(k==='Escape'){if(rec.busy())rec.stop()}
+  else if(k==='Escape'){if(rec.busy())rec.stop();else rows.clearSearch()}
   else if(k==='+'||k==='=')zoomTo(1.4);else if(k==='-')zoomTo(1/1.4);
   else if((k==='ArrowUp'||k==='ArrowDown')&&!session?.singer()){e.preventDefault();rows.step(k==='ArrowUp'?-1:1)}
   else if(!locked()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5));session?.seek()}});

@@ -155,7 +155,7 @@ function recorder(el, app) {
     try {
       await tx('takes', 'readwrite', s => s.put(t));
       const samples = voiced(t), { first, v } = envelope(samples, t.rate, t.from);
-      await tx('info', 'readwrite', s => s.put({ id: t.id, song: t.song, session: t.session, from: t.from, length: samples.length / t.rate, v: t.v, first, peaks: v }));
+      await tx('info', 'readwrite', s => s.put({ id: t.id, song: t.song, session: t.session, sent: t.sent, from: t.from, length: samples.length / t.rate, v: t.v, first, peaks: v }));
       held.delete(t.id);
     } catch (e) {
       held.set(t.id, t);
@@ -433,6 +433,8 @@ function recorder(el, app) {
   }
 
   const keys = () => tx('takes', 'readonly', s => s.getAllKeys());
+  // changes fields of a stored record in one step
+  const mark = (name, id, fields) => tx(name, 'readwrite', s => { const r = s.get(id); r.onsuccess = () => { if (r.result) s.put({ ...r.result, ...fields }); }; return r; });
   // the rows recorded in this browser outside a session. older: recordings made before there were rows have no preview yet
   async function infos(older) {
     if (older) {
@@ -524,16 +526,24 @@ function recorder(el, app) {
       const samples = voiced(t);
       return { data: encodeWav(samples, t.rate), from: t.from, length: samples.length / t.rate, peaks: envelope(samples, t.rate, t.from) };
     },
+    // rows whose upload didn't get through. The small records rule out most without reading any audio
     pending: async id => {
+      const small = new Map((await tx('info', 'readonly', s => s.getAll())).map(i => [i.id, i]));
       const found = [];
-      for (const k of await keys()) { const t = await get(k); if (t && t.session === id && !t.sent) found.push(k); }
+      for (const k of await keys()) {
+        const i = small.get(k);
+        if (i && (i.session !== id || i.sent)) continue;
+        const t = await get(k);
+        if (t && t.session === id && !t.sent) found.push(k);
+        else if (t && i) await mark('info', k, { sent: true });
+      }
       return found;
     },
     // marks the stored copy without bringing back one that was deleted meanwhile
     sent: (id, v) => {
       const t = held.get(id);
       if (t) Object.assign(t, { sent: true, v });
-      return tx('takes', 'readwrite', s => { const r = s.get(id); r.onsuccess = () => { if (r.result) s.put({ ...r.result, sent: true, v }); }; return r; }).catch(() => {});
+      return Promise.all([mark('takes', id, { sent: true, v }), mark('info', id, { sent: true, v })]).catch(() => {});
     },
     // the song position the singer is hearing while recording or playing a take, otherwise null
     time: () => state === 'rec' || state === 'play' ? from + ctx.currentTime - (ctx.outputLatency || 0) - t0 : null,
