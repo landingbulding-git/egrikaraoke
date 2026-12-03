@@ -69,7 +69,9 @@ A row is a separate vocal track with its own audio. Producers may need 150 or mo
 
 **Not yet:** folding groups (verse, chorus, harmonies).
 
-**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `PUT`/`DELETE .../rows/:rowId` (`{name,after}`); `PUT .../selected` (`{row}`); `PUT .../mix` (`{rows:[{id,mute,solo}]}`); `GET`/`PUT .../takes/:rowId` (headers `x-from`, `x-length`) and `.../takes/:rowId/peaks`; `GET .../ws`.
+**Editing rows (built, not yet tested):** Split, Delete left and Delete right act at the playhead on the clip under it, in every selected row (Ctrl/⌘ or Shift + click, or Select all, which follows the search). Edits never cut audio: each row keeps a list of `clips` (kept stretches), applied to drawing, playback and downloads, so Undo works. Recording over a deleted stretch brings it back. Undo history lasts until the page is reloaded.
+
+**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `PUT`/`DELETE .../rows/:rowId` (`{name,after}`); `PUT .../selected` (`{row}`); `PUT .../mix` (`{rows:[{id,mute,solo}]}`); `PUT .../clips` (`{rows:[{id,clips}]}`); `GET`/`PUT .../takes/:rowId` (headers `x-from`, `x-length`, `x-sung`) and `.../takes/:rowId/peaks`; `GET .../ws`.
 
 **Run locally:** copy `.dev.vars.example` to `.dev.vars`, fill it in, then:
 

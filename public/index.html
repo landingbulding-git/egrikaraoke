@@ -46,7 +46,8 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 .side-beat button{min-height:28px;padding:0 10px;color:var(--ink)}
 #rowList{position:relative;flex:1;min-height:0;margin:0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:thin}
 #rowList li{display:flex;align-items:center;gap:8px;height:34px;padding:0 4px 0 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
-#rowList li.on{background:#35b3a933;box-shadow:inset 3px 0 var(--wordb)}
+#rowList li.marked{background:#35b3a91c;box-shadow:inset 3px 0 #35b3a977}#rowList li.on{background:#35b3a933;box-shadow:inset 3px 0 var(--wordb)}
+.edits button{font-size:12px}.edits button:disabled{opacity:.4;cursor:default}
 #rowList small{color:var(--mut);font-variant-numeric:tabular-nums}#rowList span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rowList button{min-height:24px;padding:0 6px;border:0;background:none;color:var(--mut)}#rowList button:hover{color:var(--ink)}#rowList button[data-remove]:hover{color:var(--ph)}
 #rowList button[data-mix]{font-size:11px;font-weight:600;gap:0}#rowList button[data-mix=mute][aria-pressed=true]{background:var(--ph);color:#000}#rowList button[data-mix=solo][aria-pressed=true]{background:var(--sceneb);color:#000}
@@ -107,6 +108,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
   <div class="tl-head">
     <button id="play">Play</button><button id="playMix" title="Play the song with the vocals that aren't muted">▶ With vocals</button><button id="muteAll">Mute all</button><span class="clock" id="clock">0:00.00</span>
     <select id="rate" aria-label="Speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
+    <div class="tools edits" role="group" aria-label="Edit the selected rows"><button id="cutLeft" title="Delete left of the playhead (Q)">⇤ Delete left</button><button id="cutSplit" title="Split at the playhead (S)">Split</button><button id="cutRight" title="Delete right of the playhead (W)">Delete right ⇥</button><button id="undo" title="Undo (Ctrl/⌘ + Z)">Undo</button><button id="selectAll" title="Select all rows (Ctrl/⌘ + A)">Select all</button></div>
     <input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
     <div class="tools"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
   <div id="area">
@@ -182,9 +184,11 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
   // only the rows in view are drawn: 50 values a second, 0-99
   const list=rows.list(),top=rowList.scrollTop;c.save();c.beginPath();c.rect(0,BEAT,W,H-BEAT);c.clip();
   for(let n=Math.floor(top/ROW_HEIGHT);n<list.length;n++){const y=BEAT+n*ROW_HEIGHT-top;if(y>=H)break;
-    if(list[n].id===rows.selected()){c.fillStyle='#35b3a922';c.fillRect(0,y,W,ROW_HEIGHT)}
+    const id=list[n].id;if(rows.isSelected(id)){c.fillStyle=id===rows.selected()?'#35b3a933':'#35b3a91c';c.fillRect(0,y,W,ROW_HEIGHT)}
+    // after an edit the kept clips are boxed, and nothing is drawn outside them
+    const kept=rows.regions(id);if(kept)for(const[a,b]of kept){const x=X(a)-sl,w=X(b)-X(a);c.fillStyle='#e0a24a1f';c.fillRect(x,y+2,w,ROW_HEIGHT-5);c.fillStyle='#e0a24a';c.fillRect(x,y+2,1,ROW_HEIGHT-5);c.fillRect(x+w-1,y+2,1,ROW_HEIGHT-5)}
     c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);c.fillStyle=rows.audible(list[n].id)?'#e0a24a':'#e0a24a55';const v=rows.peaks(list[n].id),mid=y+ROW_HEIGHT/2;
-    for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}}
+    for(let x=0;x<W;x++){if(kept){const t=(sl+x+.5)/pps;if(!kept.some(([a,b])=>t>=a&&t<b))continue}const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}}
   c.restore()}
 // many changes in a row (scrolling, previews arriving) are drawn once per frame
 let frame=0;
@@ -208,7 +212,9 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
   // below clientHeight is the scrollbar
   const y=e.clientY-r.top;
   if(rowsLocked()||e.button||y>tl.clientHeight)return;
-  const row=y>BEAT&&rows.list()[Math.floor((y-BEAT+rowList.scrollTop)/ROW_HEIGHT)];if(row)rows.select(row.id);
+  const row=y>BEAT&&rows.list()[Math.floor((y-BEAT+rowList.scrollTop)/ROW_HEIGHT)];if(row)rows.point(row.id,e);
+  // selecting more rows leaves the playhead where it is
+  if(row&&(e.ctrlKey||e.metaKey||e.shiftKey))return;
   // vocals that were playing carry on from the new place
   const again=rec.mixing();if(again)rec.stop();
   const seek=ev=>{au.currentTime=Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps)};scrubbing=true;seek(e);
@@ -220,14 +226,19 @@ const drawKara=karaokeView($('kara'));
 let session=null;
 $('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
 const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
-  row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:()=>rows.saved(),
+  row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:(row,sung)=>rows.saved(row,sung),regions:row=>rows.regions(row),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
   tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t)});
-rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),card:$('rec').querySelector('.r-row'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
+rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),card:$('rec').querySelector('.r-row'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),download,toast});
 $('dlRows').onclick=exporting.allRows;$('dlVocals').onclick=exporting.vocals;
 $('muteAll').onclick=e=>{e.target.blur();rows.toggleAll()};
+// edits happen at the playhead. Anything that is playing from the rows stops there first
+const edit=kind=>{if(rowsLocked())return toast('Pause the recording first');if(rec.busy())rec.stop();rows.edit(kind,au.currentTime)};
+for(const[id,kind]of[['cutLeft','left'],['cutSplit','split'],['cutRight','right']])$(id).onclick=e=>{e.currentTarget.blur();edit(kind)};
+$('undo').onclick=e=>{e.target.blur();rows.undo()};
+$('selectAll').onclick=e=>{e.target.blur();rows.toggleSelectAll()};
 $('playMix').onclick=e=>{e.target.blur();if(!rec.mixing()&&session&&!session.beforeMix())return;rec.mix()};
 // focus is dropped after seeking so Space keeps playing the song
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
@@ -236,9 +247,15 @@ $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 const playPause=()=>{if(session?.playPause())return;if(rec.busy())return rec.stop();if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
 $('play').onclick=playPause;
 $('rate').onchange=e=>au.playbackRate=+e.target.value;
-addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summary'))return;const k=e.key;
+addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summary'))return;const k=e.key,command=e.ctrlKey||e.metaKey,letter=k.toLowerCase();
+  if(!session?.singer()){
+    if(command&&letter==='a'){e.preventDefault();return rows.toggleSelectAll()}
+    if(command&&letter==='z'){e.preventDefault();return rows.undo()}
+    const kind={q:'left',s:'split',w:'right'}[letter];
+    if(kind&&!command&&!e.altKey){e.preventDefault();return edit(kind)}
+  }
   if(k===' '){e.preventDefault();playPause()}
-  else if(k==='Escape'){if(rec.busy())rec.stop();else rows.clearSearch()}
+  else if(k==='Escape'){if(rec.busy())rec.stop();else{rows.clearSearch();rows.clearSelection()}}
   else if(k==='+'||k==='=')zoomTo(1.4);else if(k==='-')zoomTo(1/1.4);
   else if((k==='ArrowUp'||k==='ArrowDown')&&!session?.singer()){e.preventDefault();rows.step(k==='ArrowUp'?-1:1)}
   else if(!locked()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5));session?.seek()}});

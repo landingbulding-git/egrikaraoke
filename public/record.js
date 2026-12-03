@@ -79,6 +79,26 @@ function padWav(buffer, from) {
   return out.buffer;
 }
 
+// A copy with only the stretches in `regions` left, each faded in and out over 5 ms so cuts don't click.
+// at: the song position of the first sample. No regions: everything is kept
+function masked(samples, rate, at, regions) {
+  if (!regions) return samples;
+  const out = new Float32Array(samples.length), joined = [];
+  // clips that only touch, as after a split, play on without a fade
+  for (const [a, b] of regions) {
+    const last = joined.at(-1);
+    if (last && a - last[1] < .001) last[1] = b; else joined.push([a, b]);
+  }
+  for (const [a, b] of joined) {
+    const start = Math.max(0, Math.round((a - at) * rate)), end = Math.min(samples.length, Math.round((b - at) * rate));
+    if (end <= start) continue;
+    out.set(samples.subarray(start, end), start);
+    const fade = Math.min(Math.round(.005 * rate), (end - start) >> 1);
+    for (let i = 0; i < fade; i++) { out[start + i] *= i / fade; out[end - 1 - i] *= i / fade; }
+  }
+  return out;
+}
+
 // samples start QUIET seconds before the first click. Returns the delay in ms, or null if the clicks weren't heard reliably.
 function measureDelay(samples, rate) {
   const found = [], lead = Math.round(QUIET * rate);
@@ -115,10 +135,10 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 });`;
 
 // app: { file(), position(), pause(), seek(t), toast(msg), row() the selected row's id }
-// the voice waveform: vocal(row,firstBin,values), saved(row)
+// the voice waveform: vocal(row,firstBin,values), saved(row,sung) with the [from,to] just recorded
 // and for shared sessions: remoteRecord(), recState(phase,position,secondsUntilStart), changed(), session(), take(take),
 // shared() the session's rows and recordings or null, fetchShared(row)
-// and for playing the vocals: tracks() every recording [{id,v,from,trimmed,audible}]
+// and for playing the vocals: tracks() every recording [{id,v,from,trimmed,regions,audible}], regions(row) what is kept
 function recorder(el, app) {
   el.innerHTML = `<div class="n-head">Recording</div><div class="r-row"></div><div class="r-body">
     <button data-a="mic">Turn on microphone</button>
@@ -172,7 +192,7 @@ function recorder(el, app) {
     if (!t.session) t.v = Date.now(); // in a session the server numbers the versions
     await keep(t);
   }
-  const announce = t => { app.saved?.(t.id); app.take?.(t); };
+  const announce = (t, sung) => { app.saved?.(t.id, sung); app.take?.(t); };
   // the delay correction applies to the selected row and to rows recorded from now on
   async function setDelay(v) {
     const ms = delay(v);
@@ -370,10 +390,13 @@ function recorder(el, app) {
   async function save() {
     const take = tk;
     take.clipped = clipped || take.clipped;
+    // what has been sung and not yet sent: it stays audible even where something had been deleted
+    const sung = [from, until];
+    take.fresh = [...(take.fresh || []), sung];
     await changedHere(take);
     tk = null;
     set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : 'Saved. Record carries on from where the song is.');
-    announce(take);
+    announce(take, sung);
   }
 
   // plays a row recorded on this computer, with the beat
@@ -384,8 +407,7 @@ function recorder(el, app) {
     const buffer = await loadBeat();
     if (state !== 'busy') return;
     app.pause();
-    const voice = ctx.createBuffer(1, take.raw.length, take.rate);
-    voice.copyToChannel(take.raw, 0);
+    const voice = bufferOf(masked(take.raw, take.rate, take.from - take.delay / 1000, app.regions?.(id)), take.rate);
     from = take.from; t0 = frameAfter(.15);
     const n = play(voice, t0, take.delay / 1000);
     play(buffer, t0, from);
@@ -401,8 +423,9 @@ function recorder(el, app) {
     const mineNow = ++asked;
     set('busy', 'Loading…');
     const buffer = await loadBeat();
-    const voice = await ctx.decodeAudioData(await fetchData());
+    const file = await ctx.decodeAudioData(await fetchData());
     if (state !== 'busy' || mineNow !== asked) return;
+    const voice = kept({ buffer: file, at: entry.trimmed ? entry.from : 0 }, entry.regions).buffer;
     app.pause();
     const wait = due();
     from = entry.from + Math.max(0, .1 - wait); t0 = frameAfter(Math.max(.1, wait));
@@ -414,6 +437,13 @@ function recorder(el, app) {
   }
 
   /* ---------- the song with the vocals, on this computer ---------- */
+  const bufferOf = (samples, rate) => {
+    const buffer = ctx.createBuffer(1, samples.length, rate);
+    buffer.copyToChannel(samples, 0);
+    return buffer;
+  };
+  // a row's audio with its deleted stretches silenced
+  const kept = (clip, regions) => regions ? { buffer: bufferOf(masked(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, regions), clip.buffer.sampleRate), at: clip.at } : clip;
   // a row's audio, and the song position where it begins
   async function readClip(track) {
     if (session()) {
@@ -422,9 +452,7 @@ function recorder(el, app) {
     }
     const t = await mine(track.id), samples = t && voiced(t);
     if (!samples?.length) throw Error('This row could not be read');
-    const buffer = ctx.createBuffer(1, samples.length, t.rate);
-    buffer.copyToChannel(samples, 0);
-    return { buffer, at: t.from };
+    return { buffer: bufferOf(samples, t.rate), at: t.from };
   }
   // kept until the row is recorded again, so playing a second time starts at once
   function clipFor(track) {
@@ -437,7 +465,8 @@ function recorder(el, app) {
     return c.ready;
   }
   // starts a row's audio in step with the song, even when the song is already running
-  function join(id, clip, audible) {
+  function join(id, whole, audible) {
+    const clip = kept(whole, app.tracks().find(t => t.id === id)?.regions);
     const volume = ctx.createGain();
     volume.gain.value = audible ? 1 : 0;
     volume.connect(mix.out);
@@ -534,12 +563,16 @@ function recorder(el, app) {
   // a row as a file that starts where the beat starts
   async function rowData(track) {
     if (session()) {
-      const data = await app.fetchShared(track.id);
+      let data = await app.fetchShared(track.id);
+      if (track.regions) {
+        const file = await (await audio()).decodeAudioData(data);
+        data = encodeWav(masked(file.getChannelData(0), file.sampleRate, track.trimmed ? track.from : 0, track.regions), file.sampleRate);
+      }
       return track.trimmed ? padWav(data, track.from) : data;
     }
     const t = await mine(track.id);
     if (!t) throw Error('This row could not be read');
-    return encodeWav(alignTake(t.raw, t.rate, t.from, t.delay), t.rate);
+    return encodeWav(masked(alignTake(t.raw, t.rate, t.from, t.delay), t.rate, 0, track.regions), t.rate);
   }
   // these rows as one file, as long as the song. Only one row's audio is held at a time
   async function vocalsData(tracks, progress) {
@@ -548,7 +581,7 @@ function recorder(el, app) {
     for (const [i, track] of tracks.entries()) {
       progress(i);
       const clip = await readClip(track);
-      mixed.add(clip.buffer.getChannelData(0), clip.at);
+      mixed.add(masked(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, track.regions), clip.at);
     }
     return encodeWav(mixed.finish(), song.sampleRate);
   }
@@ -625,7 +658,7 @@ function recorder(el, app) {
     // the file to upload: the audio from where it starts in the song, and its preview
     wav: t => {
       const samples = voiced(t);
-      return { data: encodeWav(samples, t.rate), from: t.from, length: samples.length / t.rate, peaks: envelope(samples, t.rate, t.from) };
+      return { data: encodeWav(samples, t.rate), from: t.from, length: samples.length / t.rate, peaks: envelope(samples, t.rate, t.from), sung: t.fresh || [] };
     },
     // rows whose upload didn't get through. The small records rule out most without reading any audio
     pending: async id => {
@@ -643,14 +676,14 @@ function recorder(el, app) {
     // marks the stored copy without bringing back one that was deleted meanwhile
     sent: (id, v) => {
       const t = held.get(id);
-      if (t) Object.assign(t, { sent: true, v });
-      return Promise.all([mark('takes', id, { sent: true, v }), mark('info', id, { sent: true, v })]).catch(() => {});
+      if (t) Object.assign(t, { sent: true, v, fresh: [] });
+      return Promise.all([mark('takes', id, { sent: true, v, fresh: [] }), mark('info', id, { sent: true, v })]).catch(() => {});
     },
     // the song position the singer is hearing while recording or playing a take, otherwise null
     time: () => state === 'rec' || state === 'play' ? from + ctx.currentTime - (ctx.outputLatency || 0) - t0 : null,
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, padWav, envelope, alignTake, encodeWav, measureDelay };
+if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, padWav, masked, envelope, alignTake, encodeWav, measureDelay };
 else window.recorder = recorder;
 }

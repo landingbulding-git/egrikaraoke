@@ -69,7 +69,7 @@ function sharedSession(app) {
   const stopBoth = () => { send({ type: 'stop' }); rec.stop(); };
 
   async function listen(row, at) {
-    const take = app.rows.entry(row);
+    const take = app.rows.track(row);
     if (!take) return;
     cancel();
     await rec.listenShared(async () => (await api('/takes/' + row)).arrayBuffer(), take, () => (at - now()) / 1000);
@@ -94,9 +94,10 @@ function sharedSession(app) {
         // one left over from an earlier visit is only read now
         const take = job.take || await rec.load(takeId);
         if (!take) { queue.delete(takeId); continue; }
-        const { data, from, length, peaks } = rec.wav(take);
+        const { data, from, length, peaks, sung } = rec.wav(take);
         await api(`/takes/${takeId}/peaks`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: new Blob([JSON.stringify(peaks)]) });
-        const res = await api('/takes/' + takeId, { method: 'PUT', headers: { 'content-type': 'audio/wav', 'x-from': from, 'x-length': length }, body: new Blob([data]) });
+        const headers = { 'content-type': 'audio/wav', 'x-from': from, 'x-length': length, 'x-sung': JSON.stringify(sung.slice(-100)) };
+        const res = await api('/takes/' + takeId, { method: 'PUT', headers, body: new Blob([data]) });
         const { v } = await res.json();
         // a newer job means the row was recorded again while this one was on its way
         if (queue.get(takeId) === job) { queue.delete(takeId); await rec.sent(takeId, v); }
@@ -181,6 +182,7 @@ function sharedSession(app) {
     remove: row => edit('/rows/' + row, 'DELETE'),
     select: row => edit('/selected', 'PUT', { row }),
     mix: rows => edit('/mix', 'PUT', { rows }),
+    clips: rows => edit('/clips', 'PUT', { rows }),
     async peaks(take) {
       try { return await (await api(`/takes/${take.id}/peaks`)).json(); }
       catch (e) {

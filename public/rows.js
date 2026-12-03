@@ -14,15 +14,47 @@ const matching = (rows, query) => { const wanted = plain(query.trim()); return w
 // with any row soloed only the soloed ones are heard, otherwise all that aren't muted
 const heard = rows => { const solo = rows.some(r => r.solo); return r => !!(solo ? r.solo : !r.mute); };
 
-// app: { list, search (input), muteAll (button), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
+/* ---------- editing. A row's "clips" are the stretches of its recording that are kept, as [from,to] song seconds.
+   The audio itself is never cut, so everything can be undone. No clips means the whole recording. ---------- */
+const EDGE = .01; // closer to an edge than this counts as on it
+const round = t => Math.round(t * 1000) / 1000;
+// what an edit at `at` does to the clip under the playhead
+const EDITS = {
+  split: ([a, b], at) => [[a, at], [at, b]],
+  left: ([, b], at) => [[at, b]],
+  right: ([a], at) => [[a, at]],
+};
+// the new list, or null if the playhead is not inside a clip
+function edited(clips, kind, at) {
+  const i = clips.findIndex(([a, b]) => at > a + EDGE && at < b - EDGE);
+  return i < 0 ? null : [...clips.slice(0, i), ...EDITS[kind](clips[i], round(at)), ...clips.slice(i + 1)];
+}
+// a stretch that has just been sung is kept, whatever was deleted there before
+const withStretch = (clips, [from, to]) => clips
+  .flatMap(([a, b]) => b <= from || a >= to ? [[a, b]] : [...(a < from ? [[a, from]] : []), ...(b > to ? [[to, b]] : [])])
+  .concat([[from, to]]).sort((x, y) => x[0] - y[0]);
+// the parts of the clips that lie within a recording
+const within = (clips, take) => clips.map(([a, b]) => [Math.max(a, take.from), Math.min(b, take.from + take.length)]).filter(([a, b]) => b > a);
+
+// app: { list, search (input), muteAll (button), selectAll (button), undo (button), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
-  const { list, search, muteAll, card, rec, toast } = app;
+  const { list, search, muteAll, selectAll, undo: undoButton, card, rec, toast } = app;
   let state = { rows: [], selected: null, takes: [] }, store = null, live = null;
   let shown = [], fetching = 0; // shown: the rows that match the search
+  const marked = new Set(), history = []; // marked: rows selected besides the one that records. history: edits to undo
   const previews = new Map(); // row id -> { v: version drawn, data, loading }
 
   const current = () => state.rows.find(r => r.id === state.selected);
   const entry = id => state.takes.find(t => t.id === id);
+  const find = id => state.rows.find(r => r.id === id);
+  const selection = () => new Set([...marked, ...(state.selected ? [state.selected] : [])]);
+  // the kept stretches of a row, or null when it is whole
+  const regions = id => {
+    const clips = find(id)?.clips, take = entry(id);
+    return clips && take && id !== live ? within(clips, take) : null;
+  };
+  // a row's recording together with what is kept of it
+  const track = id => entry(id) && { ...entry(id), regions: regions(id) };
   const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const run = f => Promise.resolve().then(f).catch(e => toast(e.message));
 
@@ -38,11 +70,15 @@ function vocalRows(app) {
     const audible = heard(state.rows);
     muteAll.textContent = allMuted() ? 'Unmute all' : 'Mute all';
     muteAll.disabled = !state.rows.length;
+    selectAll.textContent = allSelected() ? 'Select one' : 'Select all';
+    selectAll.disabled = shown.length < 2;
+    undoButton.disabled = !history.length;
     search.placeholder = state.rows.length === 1 ? 'Search 1 row' : `Search ${state.rows.length} rows`;
     const numbers = new Map(state.rows.map((r, i) => [r.id, i + 1]));
     list.replaceChildren(...shown.map(r => {
       const li = element('li', '', { id: r.id });
       li.classList.toggle('on', r.id === state.selected);
+      li.classList.toggle('marked', marked.has(r.id));
       li.title = r.name + ' (double-click to rename)';
       const mute = element('button', 'M', { mix: 'mute' }), solo = element('button', 'S', { mix: 'solo' });
       const remove = element('button', '×', { remove: '' });
@@ -54,16 +90,19 @@ function vocalRows(app) {
     }));
     if (state.rows.length && !shown.length) { const none = element('li', 'No row matches'); none.className = 'none'; list.append(none); }
   }
+  const allSelected = () => { const ids = selection(); return shown.length > 1 && shown.every(r => ids.has(r.id)); };
   const allMuted = () => state.rows.length > 0 && state.rows.every(r => r.mute && !r.solo);
   function render() { renderList(); renderCard(); }
   function renderCard() {
-    const row = current(), take = row && entry(row.id);
+    const row = current(), take = row && entry(row.id), kept = row && regions(row.id), empty = kept && !kept.length;
     const label = store?.label || 'Selected row';
     if (!row) return card.replaceChildren(element('small', label), element('small', label === 'Recording into' ? 'The producer has to add a row first.' : 'No row yet. Add one with “+ Row”.'));
     const buttons = element('div');
-    if (take && store) buttons.append(element('button', store.playText, { card: 'play' }), element('button', 'Download WAV', { card: 'wav' }));
+    if (take && store && !empty) buttons.append(element('button', store.playText, { card: 'play' }), element('button', 'Download WAV', { card: 'wav' }));
     card.replaceChildren(element('small', label), element('b', row.name),
-      element('small', take ? `from ${clock(take.from)} to ${clock(take.from + take.length)}` : 'Nothing recorded yet'), buttons);
+      element('small', !take ? 'Nothing recorded yet' : empty ? 'Everything is deleted'
+        : `from ${clock(kept ? kept[0][0] : take.from)} to ${clock(kept ? kept.at(-1)[1] : take.from + take.length)}`),
+      ...(marked.size ? [element('small', `${selection().size} rows selected for editing`)] : []), buttons);
   }
 
   // keeps the selected row visible in a long list
@@ -81,6 +120,7 @@ function vocalRows(app) {
     state = { rows: next.rows || [], selected: next.selected ?? null, takes: next.takes || [] };
     if (!current()) state.selected = state.rows[0]?.id ?? null;
     for (const id of previews.keys()) if (!state.rows.some(r => r.id === id)) previews.delete(id);
+    for (const id of marked) if (id === state.selected || !find(id)) marked.delete(id);
     render();
     if (state.selected !== before) reveal();
     // reads the recording, so only when there is something new to show
@@ -133,6 +173,7 @@ function vocalRows(app) {
     const name = askName('Name the new row');
     if (!name) return;
     search.value = ''; // the new row has to be in view
+    marked.clear();
     const id = Date.now(), after = state.selected, rows = [...state.rows];
     const at = rows.findIndex(r => r.id === after);
     rows.splice(at < 0 ? rows.length : at + 1, 0, { id, name });
@@ -160,11 +201,67 @@ function vocalRows(app) {
     set({ ...state, selected: id });
     run(() => store.select(id));
   }
+  const refresh = () => { render(); app.redraw(); };
+  const only = id => { if (marked.size) { marked.clear(); refresh(); } select(id); };
   // up and down move through the rows that are shown
   function step(by) {
     const at = shown.findIndex(r => r.id === state.selected);
     const next = shown[at < 0 ? 0 : at + by];
-    if (next) select(next.id);
+    if (next) only(next.id);
+  }
+  // a click on a row: with Ctrl or ⌘ it joins or leaves the selection, with Shift everything up to it joins
+  function pick(id, e) {
+    if (e.shiftKey) {
+      const a = shown.findIndex(r => r.id === state.selected), b = shown.findIndex(r => r.id === id);
+      marked.clear();
+      for (const r of shown.slice(Math.min(a < 0 ? b : a, b), Math.max(a, b) + 1)) if (r.id !== state.selected) marked.add(r.id);
+    } else if (e.ctrlKey || e.metaKey) {
+      if (id !== state.selected) marked.has(id) ? marked.delete(id) : marked.add(id);
+      // taking the recording row out hands recording to another selected row
+      else if (marked.size && allowed()) { const next = marked.values().next().value; marked.delete(next); select(next); marked.delete(id); }
+    } else return only(id);
+    refresh();
+  }
+  // a click on a row's waveform moves the playhead, so it leaves a selection it belongs to alone
+  const point = (id, e) => { if (e.shiftKey || e.ctrlKey || e.metaKey || !selection().has(id)) pick(id, e); };
+  // all the rows that are shown, so a search narrows it. Again to go back to one
+  function toggleSelectAll() {
+    const all = !allSelected();
+    marked.clear();
+    if (all) for (const r of shown) if (r.id !== state.selected) marked.add(r.id);
+    refresh();
+  }
+  const clearSelection = () => { if (marked.size) { marked.clear(); refresh(); } };
+
+  /* ---------- editing the selected rows ---------- */
+  function keepClips(changes) {
+    const by = new Map(changes.map(c => [c.id, c.clips]));
+    set({ ...state, rows: state.rows.map(r => by.has(r.id) ? { ...r, clips: by.get(r.id) } : r) });
+    run(() => store.clips(changes));
+  }
+  // kind: split, left or right. at: the playhead
+  function edit(kind, at) {
+    if (!allowed()) return;
+    const changes = [];
+    for (const id of selection()) {
+      const take = entry(id);
+      if (!take) continue;
+      const clips = edited(regions(id) || [[take.from, take.from + take.length]], kind, at);
+      if (clips) changes.push({ id, before: find(id).clips || null, clips });
+    }
+    if (!changes.length) return toast('The playhead is not inside a recording of a selected row');
+    history.push(changes);
+    if (history.length > 100) history.shift();
+    keepClips(changes.map(({ id, clips }) => ({ id, clips })));
+    const done = { split: 'Split', left: 'Deleted left of the playhead in', right: 'Deleted right of the playhead in' }[kind];
+    toast(`${done} ${changes.length === 1 ? 'one row' : changes.length + ' rows'}`);
+  }
+  function undo() {
+    if (!history.length || !allowed()) return;
+    // a row that has been recorded or edited elsewhere since is left as it is
+    const changes = history.pop().filter(c => JSON.stringify(find(c.id)?.clips) === JSON.stringify(c.clips));
+    if (!changes.length) { refresh(); return toast('Those rows have changed since, nothing to undo'); }
+    keepClips(changes.map(c => ({ id: c.id, clips: c.before })));
   }
 
   /* ---------- mute and solo ---------- */
@@ -179,10 +276,11 @@ function vocalRows(app) {
     if (r) mix([{ id, mute: !!r.mute, solo: !!r.solo, [field]: !r[field] }]);
   }
   const toggleAll = () => { const mute = !allMuted(); mix(state.rows.map(r => ({ id: r.id, mute, solo: false }))); };
-  // every recording, with its file name and whether it is to be heard
+  // every recording something is kept of, with its file name and whether it is to be heard
   function tracks() {
     const audible = heard(state.rows);
-    return state.rows.map((r, i) => entry(r.id) && { ...entry(r.id), file: rowFile(i + 1, r.name), audible: audible(r) }).filter(Boolean);
+    return state.rows.map((r, i) => entry(r.id) && { ...track(r.id), file: rowFile(i + 1, r.name), audible: audible(r) })
+      .filter(t => t && (!t.regions || t.regions.length));
   }
 
   /* ---------- search ---------- */
@@ -210,11 +308,11 @@ function vocalRows(app) {
     const button = e.target.closest('button');
     if (button) { button.blur(); return button.dataset.mix ? toggle(+li.dataset.id, button.dataset.mix) : remove(+li.dataset.id); }
     // the list is redrawn when the row changes, so the second click of a double-click lands on the selected row
-    select(+li.dataset.id);
+    pick(+li.dataset.id, e);
   });
   list.addEventListener('dblclick', e => {
     const li = e.target.closest('li[data-id]');
-    if (li && !e.target.closest('button')) rename(+li.dataset.id);
+    if (li && !e.target.closest('button') && !e.shiftKey && !e.ctrlKey && !e.metaKey) rename(+li.dataset.id);
   });
   card.addEventListener('click', e => {
     const b = e.target.closest('[data-card]'), row = current();
@@ -222,21 +320,21 @@ function vocalRows(app) {
     b.blur();
     const number = state.rows.indexOf(row) + 1;
     run(async () => b.dataset.card === 'play' ? store.play(row.id)
-      : app.download(rowFile(number, row.name), await rec.rowData(entry(row.id)), 'audio/wav'));
+      : app.download(rowFile(number, row.name), await rec.rowData(track(row.id)), 'audio/wav'));
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
   const remember = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected })); } catch (e) { toast('The browser could not store the rows'); } };
   const localStore = key => ({
     label: 'Selected row', playText: 'Play',
-    add: () => remember(key), rename: () => remember(key), select: () => remember(key), mix: () => remember(key),
+    add: () => remember(key), rename: () => remember(key), select: () => remember(key), mix: () => remember(key), clips: () => remember(key),
     remove: id => { remember(key); return rec.forget(id); },
     peaks: async take => ({ first: take.first, v: take.peaks }),
     play: id => rec.listen(id),
   });
   async function openLocal() {
     const song = rec.song(), key = 'karaoke-rows:' + song;
-    store = null; previews.clear(); search.value = ''; set({});
+    store = null; previews.clear(); marked.clear(); history.length = 0; search.value = ''; set({});
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) {}
     const takes = await rec.infos(!saved);
@@ -251,16 +349,25 @@ function vocalRows(app) {
   render();
 
   return {
-    current, entry, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
+    current, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
+    point, toggleSelectAll, clearSelection, edit, undo,
+    isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,
     // the rows in view order, narrowed by the search
     list: () => shown,
     selected: () => state.selected,
-    use: next => { store = next; previews.clear(); render(); app.redraw(); },
+    use: next => { store = next; previews.clear(); marked.clear(); history.length = 0; refresh(); },
     openLocal: () => run(openLocal),
-    // a recording was saved on this computer
-    saved: () => { if (!app.session()) run(async () => set({ ...state, takes: await rec.infos() })); },
+    // a recording was saved on this computer. sung: the stretch just recorded, if it was recorded
+    saved: (id, sung) => {
+      if (app.session()) return;
+      run(async () => {
+        const takes = await rec.infos();
+        set({ ...state, takes, rows: state.rows.map(r => r.id === id && sung && r.clips ? { ...r, clips: withStretch(r.clips, sung) } : r) });
+        store?.clips();
+      });
+    },
     // the row being recorded, drawn as it is sung
     live: id => { live = id; },
     paint: (id, first, values) => {
@@ -271,6 +378,6 @@ function vocalRows(app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard };
+if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard, edited, withStretch, within };
 else Object.assign(window, { vocalRows, ROW_HEIGHT });
 }

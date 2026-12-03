@@ -5,6 +5,14 @@ import { DurableObject } from 'cloudflare:workers';
 const MAXFILE = 95e6; // Cloudflare refuses requests over 100 MB on the free plan
 const MAXROWS = 600;
 const MONTH = 2592000;
+// a row's "clips" are the stretches of its recording that are kept, as [from,to] song seconds; none means all of it
+const stretches = (list) => (Array.isArray(list) ? list : []).slice(0, 500)
+  .filter((c) => Array.isArray(c) && c[0] >= 0 && c[1] > c[0]).map((c) => [+c[0], +c[1]]);
+// a stretch that has just been sung is kept, whatever was deleted there before
+const withStretch = (clips, [from, to]) => clips
+  .flatMap(([a, b]) => (b <= from || a >= to ? [[a, b]] : [...(a < from ? [[a, from]] : []), ...(b > to ? [[to, b]] : [])]))
+  .concat([[from, to]]).sort((x, y) => x[0] - y[0]);
+const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const enc = new TextEncoder();
 const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const hash = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode('srt-timer:' + s)));
@@ -190,6 +198,21 @@ export class Session extends DurableObject {
       await changed();
       return new Response('ok');
     }
+    // what the producer's edits have left of the rows
+    if (path === '/clips' && method === 'PUT') {
+      if (!producer) return fail(403, 'Only the producer can edit rows');
+      const body = await request.json().catch(() => null);
+      if (!Array.isArray(body?.rows)) return fail(400, 'Rows are missing');
+      meta = await this.meta();
+      for (const change of body.rows) {
+        const found = meta.rows.find((r) => r.id === change?.id);
+        if (!found) continue;
+        if (Array.isArray(change.clips)) found.clips = stretches(change.clips);
+        else delete found.clips;
+      }
+      await changed();
+      return new Response('ok');
+    }
     if (path === '/selected' && method === 'PUT') {
       if (!producer) return fail(403, 'Only the producer can select a row');
       const body = await request.json().catch(() => null);
@@ -214,6 +237,8 @@ export class Session extends DurableObject {
         if (take[2]) return new Response('ok');
         const entry = { id: takeId, from: Math.max(0, +h.get('x-from') || 0), length: Math.max(0, +h.get('x-length') || 0), v: Date.now(), trimmed: true };
         meta.takes = [...meta.takes.filter((t) => t.id !== takeId), entry];
+        const row = meta.rows.find((r) => r.id === takeId);
+        if (row.clips) row.clips = stretches(parsed(h.get('x-sung'))).reduce(withStretch, row.clips);
         await changed();
         return Response.json({ v: entry.v });
       }
