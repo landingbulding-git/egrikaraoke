@@ -4,6 +4,7 @@
 const LEAD = 600;      // ms between pressing play and both computers starting
 const LISTEN = 1500;   // a shared recording needs a moment to download first
 const PING = 10000;
+const ANSWER = 60000;  // the longest wait for the singer's computer to load the vocals
 
 // samples: [{sent,received,server}] in ms. The quickest round trip gives the best estimate of server minus local time.
 function clockOffset(samples) {
@@ -24,6 +25,44 @@ function sharedSession(app) {
   const online = () => ws?.readyState === 1;
   const shared = () => joined && online();
   const send = m => { if (online()) ws.send(JSON.stringify(m)); };
+
+  /* ---------- the vocals on both computers ---------- */
+  // Each computer loads the rows itself. The start is agreed once both have them. n tells one playback from the next
+  let duet = null;
+  function duetLink(n) {
+    let release;
+    const answered = new Promise(ok => { release = ok; });
+    const link = duet = {
+      n, release,
+      async start() {
+        if (!producer) {
+          send({ type: 'mixready', n });
+          const at = await answered;
+          return at ? (at - now()) / 1000 : 0;
+        }
+        const timer = setTimeout(release, ANSWER, 'late');
+        const got = await answered;
+        clearTimeout(timer);
+        if (duet !== link) return 0;
+        if (got !== 'ready') {
+          toast(got === 'gone' ? 'The singer disconnected. Playing here only.' : got === 'busy' ? 'The singer\u2019s computer is busy. Playing here only.' : 'The singer\u2019s computer did not answer. Playing here only.');
+          link.ended();
+          return 0;
+        }
+        const at = now() + LEAD;
+        send({ type: 'mixgo', n, at });
+        return (at - now()) / 1000;
+      },
+      // stopped on this computer: the other one stops too
+      ended() {
+        release(null);
+        if (duet !== link) return;
+        duet = null;
+        send({ type: 'mixstop', n, pos: au.currentTime });
+      },
+    };
+    return link;
+  }
 
   async function api(path = '', options) {
     const res = await fetch(base() + path, options);
@@ -162,6 +201,7 @@ function sharedSession(app) {
       if (!producer && !m.producer && rec.busy()) rec.stop();
       // a singer who has just come in starts at the producer's place in the song
       if (arrived && !pending && au.paused && au.currentTime) send({ type: 'seek', pos: au.currentTime });
+      if (producer && !m.singer) duet?.release('gone');
       if (!m.singer) { singerReady = false; if (producer && singerPhase !== 'off') { singerPhase = 'off'; app.rows.live(null); halt(recFrom); toast('The singer disconnected'); } }
       hello(); show();
     } else if (m.type === 'rows') apply(m);
@@ -177,11 +217,19 @@ function sharedSession(app) {
     } else if (m.type === 'wave') {
       if (producer && Array.isArray(m.v)) app.rows.paint(m.row, m.bin, m.v);
     } else if (m.type === 'stop') rec.stop();
+    else if (m.type === 'mixready') { if (producer && duet?.n === m.n) duet.release(m.busy ? 'busy' : 'ready'); }
+    else if (m.type === 'mixgo') { if (!producer && duet?.n === m.n) duet.release(m.at); }
+    else if (m.type === 'mixstop') { if (duet?.n === m.n) { duet = null; rec.stop(); halt(m.pos); } }
     else if (m.type === 'recpause') { if (!producer) rec.pause(); }
     else if (rec.recording()) return;
     else if (m.type === 'play') { rec.stop(); startAt(m.at, m.pos); }
     else if (m.type === 'pause' || m.type === 'seek') { rec.stop(); halt(m.pos); }
     else if (m.type === 'listen') listen(m.take, m.at);
+    else if (m.type === 'mixload' && !producer) {
+      // a measurement, say, is not interrupted
+      if (rec.holding() && !rec.mixing()) return send({ type: 'mixready', n: m.n, busy: true });
+      rec.stop(); halt(m.pos); rec.mix(duetLink(m.n));
+    }
     else if (m.type === 'record' && !producer) { cancel(); rec.record(m.pos, m.row).then(report); }
   }
 
@@ -333,7 +381,7 @@ function sharedSession(app) {
     id: () => id,
     // each of these returns true when the session has taken care of the action
     playPause() {
-      if (joined && !producer && rec.holding()) { toast('The producer controls recording'); return true; }
+      if (joined && !producer && rec.holding() && !rec.mixing()) { toast('The producer controls recording'); return true; }
       if (!shared()) return false;
       if (producer && singerPhase === 'rec') { send({ type: 'recpause' }); return true; }
       if (rec.mixing()) { rec.stop(); return true; }
@@ -343,11 +391,18 @@ function sharedSession(app) {
       else play(au.currentTime);
       return true;
     },
-    // the vocals play on the producer's computer only, so a shared playback is paused first
+    // a shared playback of the beat is paused before one with the vocals begins
     beforeMix() {
       if (joined && singerPhase === 'rec') { toast('Pause the recording first'); return false; }
       if (shared() && (pending || !au.paused)) { send({ type: 'pause', pos: au.currentTime }); halt(au.currentTime); }
       return true;
+    },
+    // called as the producer starts the song with the vocals: the singer's computer plays it too. null when it can't
+    together() {
+      if (!shared() || !producer || !peers.singer) return null;
+      const link = duetLink(Date.now());
+      send({ type: 'mixload', n: link.n, pos: au.currentTime });
+      return link;
     },
     seek() {
       if (!shared() || singerPhase === 'rec' || rec.busy()) return;

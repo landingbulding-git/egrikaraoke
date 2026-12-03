@@ -228,7 +228,7 @@ body:not(.is-producer) .in-session-only{display:none}
   <div class="actions producer-side">
     <button id="addRow2" title="Add a row"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
     <button id="openExport" title="Export"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg></button>
-    <div class="ab" role="group" aria-label="What Play lets you hear"><button id="hearBeat" class="on" title="Play the beat">Beat</button><button id="hearVocals" title="Play the beat with the vocals that aren't muted, on this computer">+ Vocals</button></div>
+    <div class="ab" role="group" aria-label="What Play lets you hear"><button id="hearBeat" class="on" title="Play the beat">Beat</button><button id="hearVocals" title="Play the beat with the vocals that aren't muted. In a session the singer hears them too">+ Vocals</button></div>
   </div>
 </div>
 
@@ -370,7 +370,7 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
   // selecting more rows leaves the playhead where it is
   if(row&&(e.ctrlKey||e.metaKey||e.shiftKey))return;
   // vocals that were playing carry on from the new place
-  const again=rec.mixing();if(again)rec.stop();
+  const mixing=rec.mixing(),again=mixing&&!session?.singer();if(mixing)rec.stop();
   const place=ev=>Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps),seek=ev=>{au.currentTime=place(ev)};
   const held=row?rows.grab(row.id,place(e)):null;if(!row)rows.letGo();
   const left=tl.scrollLeft;let moving=false;
@@ -388,7 +388,7 @@ $('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
 const rec=recorder(document,{needSetup:()=>needSetup(),file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:(row,sung)=>rows.saved(row,sung),regions:row=>rows.regions(row),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
-  bake:row=>rows.bake(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
+  bake:row=>rows.bake(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
   elsewhere:()=>session?.elsewhere(),remoteDelay:ms=>session?.remoteDelay(ms),remoteCalibrate:()=>session?.remoteCalibrate(),measured:text=>session?.measured(text)});
 rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
@@ -406,7 +406,7 @@ $('selectAll').onclick=e=>{e.target.blur();rows.toggleSelectAll()};
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 
 /* ---------- transport + keys ---------- */
-// Beat or + Vocals: what Play lets you hear. The vocals play on this computer only
+// Beat or + Vocals: what Play lets you hear, and in a session the singer too
 let hearVocals=false;
 function hear(on){hearVocals=on;$('hearVocals').classList.toggle('on',on);$('hearBeat').classList.toggle('on',!on);
   if(!on){if(rec.mixing())rec.stop()}else if(!au.paused&&(!session||session.beforeMix()))rec.mix()}
@@ -419,7 +419,7 @@ const playPause=()=>{
   if(session?.playPause())return;if(rec.busy())return rec.stop();if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
 // jumps in the song. Vocals that were playing carry on from there
 const now=()=>rec.time()??(au.currentTime||0);
-function jump(t){if(rowsLocked())return toast('Pause the recording first');const again=rec.mixing();if(again)rec.stop();au.currentTime=Math.max(0,t);if(again)rec.mix();else session?.seek()}
+function jump(t){if(rowsLocked())return toast('Pause the recording first');const mixing=rec.mixing(),again=mixing&&!session?.singer();if(mixing)rec.stop();au.currentTime=Math.max(0,t);if(again)rec.mix();else session?.seek()}
 $('toStart').onclick=()=>jump(0);$('back5').onclick=()=>jump(now()-5);$('fwd5').onclick=()=>jump(now()+5);
 $('play').onclick=playPause;
 $('rate').onchange=e=>au.playbackRate=+e.target.value;

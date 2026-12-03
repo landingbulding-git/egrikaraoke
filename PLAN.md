@@ -41,6 +41,8 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **New design (2026-12-03):** dark studio screen after a reference the user liked. Top bar: song name, Setup · Record · Export, session status. Karaoke over artwork drawn in `public/art.js`, with a side rail and the cards Selected row, Recording and Lyrics. Under it: Video · Split · Editor, the row and status, a position bar and the transport; "Beat / + Vocals" replaced "With vocals". Dragging the bar above the editor shrinks the artwork until only a slim lyric line is left. The singer gets the artwork, lyrics, the row and microphone cards and the transport. Sign-in and Join screens match. Later the same day: a calmer dark artwork, larger centered lyrics, and no Selected row card for the singer, whose microphone controls form one low strip. Not tried in a browser before deploying.
 
+**Vocals for both (2026-12-03):** "+ Vocals" plays on both computers in a session. Each downloads and mixes the rows itself; the producer's computer sends `mixload`, the singer's answers `mixready` once loaded, and `mixgo` sets the shared start time. Pause on either side sends `mixstop`. If the singer is busy or does not answer within 60 s, only the producer hears it. Checked with two stand-in pages in Node, not in a browser before deploying.
+
 ## Multiple vocal rows (agreed 2026-12-03; all four steps built, not yet tested, also not with 150+ rows)
 
 A row is a separate vocal track with its own audio. Producers may need 150 or more.
@@ -51,7 +53,7 @@ A row is a separate vocal track with its own audio. Producers may need 150 or mo
 - Record writes into the selected row only, as the single vocal works now. No switching while recording.
 - Only the producer manages rows. The singer keeps the karaoke view and sees which row they are recording into.
 - While recording, the singer hears only the beat.
-- A producer button plays the song with every row that is not muted, on the producer's computer. Each row has mute and solo, plus "Mute all". New rows start unmuted.
+- The producer plays the song with every row that is not muted; in a session the singer hears it too. Each row has mute and solo, plus "Mute all". New rows start unmuted.
 - The existing vocal of a session becomes "Row 1".
 
 **Producer's screen:** the beat is pinned on top of a scrollable list of rows. The whole waveform panel is resized by dragging a simple handle on its top edge.

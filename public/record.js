@@ -330,7 +330,7 @@ function recorder(el, app) {
     o.frequency.value = 1500; g.gain.setValueAtTime(level, when); g.gain.exponentialRampToValueAtTime(.001, when + .06);
     o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + .07); nodes.push(o);
   }
-  const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); mix?.out?.disconnect(); mix = null; };
+  const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); };
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
   // plays the beat from `position` and captures from there
@@ -417,7 +417,7 @@ function recorder(el, app) {
   function stop() {
     if (state === 'rec') return pause();
     if (state === 'busy') { silence(); return set('idle'); }
-    if (state === 'play') { const at = hearing(); silence(); app.seek(at); set('idle'); return rowChanged(); }
+    if (state === 'play') { const at = hearing(); app.seek(at); silence(); set('idle'); return rowChanged(); }
     if (state === 'cal') { silence(); capture = null; set('idle', 'Measurement cancelled'); return app.measured?.('Measurement cancelled'); }
   }
 
@@ -470,7 +470,7 @@ function recorder(el, app) {
     set('play', 'Playing the row');
   }
 
-  /* ---------- the song with the vocals, on this computer ---------- */
+  /* ---------- the song with the vocals ---------- */
   const bufferOf = (samples, rate) => {
     const buffer = ctx.createBuffer(1, samples.length, rate);
     buffer.copyToChannel(samples, 0);
@@ -513,9 +513,10 @@ function recorder(el, app) {
     mix.rows.set(id, volume);
   }
 
-  async function playMix() {
+  // link: ties this playback to the other computer's. start() gives the seconds until both begin, ended() stops the other
+  async function playMix(link) {
     set('busy', 'Loading…');
-    const m = mix = { out: null, rows: new Map() };
+    const m = mix = { out: null, rows: new Map(), link: link || app.together?.() };
     const buffer = await loadBeat();
     const tracks = app.tracks(), wanted = tracks.filter(t => t.audible), loaded = new Map();
     for (const id of clips.keys()) if (!tracks.some(t => t.id === id)) clips.delete(id);
@@ -531,8 +532,16 @@ function recorder(el, app) {
     if (mix !== m) return; // cancelled while loading
     app.pause();
     const position = app.position();
-    from = position < buffer.duration - .1 ? position : 0;
-    t0 = frameAfter(.15);
+    const begin = position < buffer.duration - .1 ? position : 0;
+    let wait = .15;
+    if (m.link) {
+      status.textContent = 'Waiting for the other computer…';
+      wait = await m.link.start();
+      if (mix !== m) return;
+    }
+    // a start that has already passed is caught up with
+    from = begin + Math.max(0, .1 - wait);
+    t0 = frameAfter(Math.max(.1, wait));
     // everything goes through a limiter, so many rows together don't distort
     m.out = ctx.createDynamicsCompressor();
     Object.entries({ threshold: -2, knee: 0, ratio: 20, attack: .003, release: .1 }).forEach(([k, v]) => { m.out[k].value = v; });
@@ -696,7 +705,7 @@ function recorder(el, app) {
   return {
     open, stop, rowChanged, mixChanged, infos, forget, rearrange, rearrangeLocal, rowData, vocalsData, peaksOf, load: get,
     // plays the song with the vocals, or pauses it
-    mix: () => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(playMix); },
+    mix: link => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(() => playMix(link)); },
     mixing: () => !!mix,
     listen: id => { if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(() => listen(id)); },
     listenShared: (...a) => listenShared(...a).catch(fail),
