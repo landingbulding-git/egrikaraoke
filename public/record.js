@@ -720,6 +720,11 @@ function recorder(el, app) {
     phase: () => phaseOf(state),
     recording: () => state === 'rec' || state === 'pausing',
     ready: () => !!stream && phones.checked,
+    // for talking in a session: the microphone that records, and when nothing should sound in the singer's headphones
+    openMic: async () => { if (!stream) await micOn(); },
+    micTrack: () => stream?.getAudioTracks()[0],
+    quiet: () => state === 'rec' || state === 'pausing' || state === 'cal',
+    explain: e => explain(e),
     unlock: () => { audio().catch(() => {}); },
     // returns the reason when recording couldn't start
     record: async (at, row) => {

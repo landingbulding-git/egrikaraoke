@@ -9,7 +9,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 | 1. Karaoke view | Built and on `main`. Not yet tried with a real song |
 | 2. Recording | Built and on `main`. Tested with a fake microphone only; timing on real hardware is unverified |
 | 3. Shared session | Built, tested locally in two browser tabs with a fake microphone, and deployed. See "Continue here" |
-| 4. Live talk | Not started |
+| 4. Live talk | Built into the app, not yet tried between two computers |
 
 ## Continue here
 
@@ -148,9 +148,9 @@ npx wrangler deploy
 
 ## Phase 4: Live talk
 
-- **First:** a field in the session for a Google Meet link, opened in another tab. Almost no work.
-- Meet's audio is separate from the app, so mute it (or keep headphone volume low) while recording.
-- **Later, if that feels clunky:** voice built into the app with a service such as LiveKit or Daily.
+- **Built (2026-12-03):** voice only, directly between the two browsers (WebRTC, `public/call.js`); the session's WebSocket carries the offer, answer and candidates. Each side has its own microphone button (off at first) and one to silence the other. While the singer records or measures the delay, the producer is not heard on the singer's computer. The producer can hear a take live, slightly behind the beat. The vocal is still recorded locally.
+- The singer talks into the recording microphone, unprocessed; the producer's has echo cancellation. Both should wear headphones.
+- **Networks:** Cloudflare's free STUN server. For networks that block direct connections, create a TURN key in the EgriProd account and set the secrets `TURN_KEY_ID` and `TURN_API_TOKEN` (`wrangler secret put`); the worker then hands out day-long credentials at `/api/sessions/<id>/ice`. 1,000 GB a month is free.
 - Singing together live over the internet will not stay in time. The producer coaches between takes.
 
 ## Technical choices

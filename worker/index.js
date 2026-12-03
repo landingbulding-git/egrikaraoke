@@ -35,6 +35,24 @@ button{background:#ffc79c;color:#2a1204;border:0;font-weight:600;cursor:pointer}
 <form method=post action="/"><h1>EgriKaraoke</h1><input type=password name=password placeholder=Jelszó aria-label=Jelszó autofocus required><button>Belépés</button><p>${msg}</p></form>`,
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 
+// What helps two browsers find each other for a call. The free STUN server is enough on most networks. With a TURN key
+// of the account (secrets TURN_KEY_ID and TURN_API_TOKEN) calls also get through networks that block direct ones
+const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+async function iceServers(env) {
+  if (!env.TURN_KEY_ID || !env.TURN_API_TOKEN) return STUN;
+  try {
+    const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
+      { method: 'POST', headers: { authorization: 'Bearer ' + env.TURN_API_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }) });
+    if (!res.ok) throw Error('status ' + res.status);
+    const given = [(await res.json()).iceServers].flat();
+    // browsers block port 53
+    return given.map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => !/:53(\?|$)/.test(u)) })).filter((s) => s.urls.length);
+  } catch (e) {
+    console.log('TURN credentials failed:', e.message);
+    return STUN;
+  }
+}
+
 const stub = (env, id) => env.SESSION.get(env.SESSION.idFromName(id));
 // asks a session something on behalf of this request; who is asking travels in headers only the worker sets
 function forward(env, id, path, request, producer, key) {
@@ -143,6 +161,7 @@ export class Session extends DurableObject {
     };
 
     if (path === '/check') return new Response('ok');
+    if (path === '/ice' && method === 'GET') return Response.json({ iceServers: await iceServers(this.env) }, { headers: { 'cache-control': 'no-store' } });
     if (path === '/ws') {
       if (h.get('upgrade') !== 'websocket') return fail(426, 'WebSocket-kapcsolat szükséges');
       const [client, server] = Object.values(new WebSocketPair());
@@ -320,10 +339,10 @@ export class Session extends DurableObject {
   }
   // commands are passed on to the other browser; pings give both the same clock
   webSocketMessage(ws, text) {
-    if (typeof text !== 'string' || text.length > 4000) return;
+    if (typeof text !== 'string' || text.length > 20000) return; // a call's description is a few thousand
     let m; try { m = JSON.parse(text); } catch { return; }
     if (m.type === 'ping') return ws.send(JSON.stringify({ type: 'pong', sent: m.sent, now: Date.now() }));
-    if (['play', 'pause', 'seek', 'record', 'recpause', 'stop', 'rec', 'wave', 'listen', 'note', 'hello', 'delay', 'calibrate', 'mixload', 'mixready', 'mixgo', 'mixstop'].includes(m.type))
+    if (['play', 'pause', 'seek', 'record', 'recpause', 'stop', 'rec', 'wave', 'listen', 'note', 'hello', 'delay', 'calibrate', 'mixload', 'mixready', 'mixgo', 'mixstop', 'callask', 'calloffer', 'callanswer', 'callice', 'calltalk'].includes(m.type))
       this.send({ ...m, by: this.ctx.getTags(ws)[0] }, ws);
   }
   webSocketClose(ws) { this.peers(ws); }

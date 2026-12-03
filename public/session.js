@@ -64,6 +64,15 @@ function sharedSession(app) {
     return link;
   }
 
+  /* ---------- talking ---------- */
+  const call = voiceCall({
+    rec, toast, send,
+    producer: () => producer,
+    other: () => joined && !!(producer ? peers.singer : peers.producer),
+    singerRecording: () => singerPhase === 'rec',
+    ice: async () => { try { return (await (await api('/ice')).json()).iceServers; } catch (e) { return [{ urls: 'stun:stun.cloudflare.com:3478' }]; } },
+  });
+
   async function api(path = '', options) {
     const res = await fetch(base() + path, options);
     if (res.ok) return res;
@@ -180,7 +189,7 @@ function sharedSession(app) {
     mine.onmessage = e => receive(JSON.parse(e.data));
     mine.onclose = e => {
       clearInterval(pinger);
-      if (e.code === 4000) { joined = false; halt(au.currentTime); status.textContent = 'Ezt a munkamenetet törölték'; return; }
+      if (e.code === 4000) { joined = false; call.stop(); halt(au.currentTime); status.textContent = 'Ezt a munkamenetet törölték'; return; }
       show();
       retry = setTimeout(connect, 2000);
     };
@@ -196,6 +205,7 @@ function sharedSession(app) {
     } else if (m.type === 'peers') {
       const arrived = producer && m.singer && !peers.singer;
       peers = m;
+      call.peers();
       if (producer && !m.singer) rec.showDelay(singerDelay = '');
       // only the producer can pause a recording, so it is saved if they leave
       if (!producer && !m.producer && rec.busy()) rec.stop();
@@ -204,7 +214,8 @@ function sharedSession(app) {
       if (producer && !m.singer) duet?.release('gone');
       if (!m.singer) { singerReady = false; if (producer && singerPhase !== 'off') { singerPhase = 'off'; app.rows.live(null); halt(recFrom); toast('Az énekes lecsatlakozott'); } }
       hello(); show();
-    } else if (m.type === 'rows') apply(m);
+    } else if (m.type.startsWith('call')) call.receive(m);
+    else if (m.type === 'rows') apply(m);
     else if (m.type === 'reload') { stale = true; reloadWhenIdle(); }
     else if (m.type === 'hello' && producer) { rec.showDelay(singerDelay = m.delay ?? ''); singerReady = !!m.ready; singerUploading = !!m.uploading; singerPhase = m.recording || 'off'; app.rows.live(singerPhase === 'rec' ? m.row : null); show(); }
     else if (m.type === 'note') { toast(String(m.text)); if (producer) rec.say(String(m.text)); }
@@ -329,6 +340,7 @@ function sharedSession(app) {
     app.rows.use(sharedRows());
     if (producer) rec.showDelay('');
     connect();
+    call.start();
     show();
     // recordings that didn't get through last time
     for (const row of await rec.pending(id).catch(() => [])) if (!queue.has(row)) queue.set(row, {});
@@ -454,7 +466,7 @@ function sharedSession(app) {
       return true;
     },
     measured(text) { if (joined && !producer) send({ type: 'note', text: 'Énekes: ' + text }); },
-    recState(phase, pos, wait) { if (joined && !producer) { cancel(); send({ type: 'rec', phase, pos, at: now() + wait * 1000, row: rec.row() }); hello(); } },
+    recState(phase, pos, wait) { call.update(); if (joined && !producer) { cancel(); send({ type: 'rec', phase, pos, at: now() + wait * 1000, row: rec.row() }); hello(); } },
     vocal(row, bin, v) { if (joined && !producer) send({ type: 'wave', row, bin, v }); },
     // true while the singer is recording, as seen from the producer's computer
     recording: () => joined && producer && (singerPhase === 'rec' || baking),
