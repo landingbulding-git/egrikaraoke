@@ -143,6 +143,8 @@ function sharedSession(app) {
   }
   const ping = () => send({ type: 'ping', sent: local() });
 
+  // ends a take that is being played back, but leaves a paused recording alone
+  const quiet = () => { if (rec.phase() !== 'paused') rec.stop(); };
   const report = error => { if (error) send({ type: 'note', text: 'Singer: ' + error }); };
 
   function receive(m) {
@@ -167,10 +169,10 @@ function sharedSession(app) {
       else if (Array.isArray(m.v)) app.vocal(m.bin, m.v);
     } else if (m.type === 'stop') rec.stop();
     else if (m.type === 'recpause') { if (!producer) rec.pause(); }
-    else if (m.type === 'resume') { if (!producer) { cancel(); rec.resume().then(report); } }
-    else if (rec.recording()) return;
-    else if (m.type === 'play') { rec.stop(); startAt(m.at, m.pos); }
-    else if (m.type === 'pause' || m.type === 'seek') { rec.stop(); halt(m.pos); }
+    else if (m.type === 'resume') { if (!producer) { cancel(); rec.resume(m.pos).then(report); } }
+    else if (rec.recording() && rec.locked()) return;
+    else if (m.type === 'play') { quiet(); startAt(m.at, m.pos); }
+    else if (m.type === 'pause' || m.type === 'seek') { quiet(); halt(m.pos); }
     else if (m.type === 'listen') listen(m.take, m.at);
     else if (m.type === 'record' && !producer) { cancel(); rec.record(m.pos).then(report); }
   }
@@ -289,16 +291,15 @@ function sharedSession(app) {
     // each of these returns true when the session has taken care of the action
     playPause() {
       if (!shared()) return false;
-      if (producer && singerPhase === 'paused') { toast('The take is paused. Resume or stop it first.'); return true; }
       if (producer && singerPhase === 'rec') { stopBoth(); return true; }
-      if (rec.recording()) return false;
-      if (rec.busy()) { stopBoth(); return true; }
+      if (rec.recording() && rec.locked()) return false;
+      if (rec.locked()) { stopBoth(); return true; }
       if (pending || !au.paused) { send({ type: 'pause', pos: au.currentTime }); halt(au.currentTime); }
       else play(au.currentTime);
       return true;
     },
     seek() {
-      if (!shared() || singerPhase !== 'off' || rec.busy()) return;
+      if (!shared() || singerPhase === 'rec' || rec.locked()) return;
       if (pending || !au.paused) play(au.currentTime);
       else send({ type: 'seek', pos: au.currentTime });
     },
@@ -313,7 +314,8 @@ function sharedSession(app) {
     },
     remotePause() {
       if (!joined || !producer) return false;
-      if (singerPhase !== 'off') send({ type: singerPhase === 'rec' ? 'recpause' : 'resume' });
+      if (singerPhase === 'rec') send({ type: 'recpause' });
+      else if (singerPhase === 'paused') { const pos = au.currentTime; cancel(); au.pause(); send({ type: 'resume', pos }); }
       return true;
     },
     recState(phase, pos, wait) { if (joined && !producer) { cancel(); send({ type: 'rec', phase, pos, at: now() + wait * 1000 }); hello(); } },

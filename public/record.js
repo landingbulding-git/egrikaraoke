@@ -16,13 +16,21 @@ function assemble(chunks, startFrame) {
   return out;
 }
 
-// Joins what was captured after a pause onto the take. The new audio belongs `offset` samples into the take, and
-// like all captured audio it arrives `late` samples behind, so the old audio is kept up to offset + late.
-function splice(take, next, offset, late) {
-  if (!take) return next;
-  const cut = offset + late, out = new Float32Array(Math.max(cut, offset + next.length));
-  out.set(take.subarray(0, cut));
-  out.set(next.subarray(Math.min(late, next.length)), cut);
+// Writes one recorded stretch into the take: `length` samples that belong `offset` samples into it. Like all captured
+// audio it arrives `late` samples behind. Only that stretch is replaced, so other lines already sung are kept.
+function splice(take, next, offset, late, length) {
+  if (!take) return next.slice(0, late + length);
+  const at = offset + late, out = new Float32Array(Math.max(take.length, at + length));
+  out.set(take);
+  out.fill(0, at, at + length);
+  out.set(next.subarray(Math.min(late, next.length), late + length), at);
+  return out;
+}
+
+// Moves a take `shift` samples later, for when singing resumes before the point where it began.
+function pushBack(take, shift, late) {
+  const out = new Float32Array(shift + take.length);
+  out.set(take.subarray(Math.min(late, take.length)), shift + late);
   return out;
 }
 
@@ -132,7 +140,7 @@ function recorder(el, app) {
   function set(s, msg = '') {
     const was = phaseOf(state), now = phaseOf(s);
     state = s; status.textContent = msg;
-    if (was !== now) app.recState?.(now, now === 'rec' ? from - lead : now === 'paused' ? tk.at : tk?.start ?? from, now === 'rec' ? t0 - lead - ctx.currentTime : 0);
+    if (was !== now) app.recState?.(now, now === 'rec' ? from - lead : now === 'paused' ? tk.at : tk ? Math.min(tk.start, from) : from, now === 'rec' ? t0 - lead - ctx.currentTime : 0);
     buttons(now, s === 'idle');
     pauseBtn.disabled = s === 'pausing' || s === 'resuming';
     el.querySelectorAll('[data-a=mic],[data-a=cal],.r-mic,.r-delay').forEach(n => n.disabled = s !== 'idle');
@@ -248,12 +256,15 @@ function recorder(el, app) {
   // adds what was just captured to the take
   function commit() {
     flush();
-    const rate = ctx.sampleRate;
-    tk.raw = splice(tk.raw, assemble(capture, Math.round(t0 * rate)), Math.round((from - tk.start) * rate), Math.round(tk.delay / 1000 * rate));
+    const rate = ctx.sampleRate, late = Math.round(tk.delay / 1000 * rate);
+    const heard = assemble(capture, Math.round(t0 * rate));
     capture = null;
+    if (tk.raw && from < tk.start) tk.raw = pushBack(tk.raw, Math.round((tk.start - from) * rate), late);
+    if (!tk.raw || from < tk.start) tk.start = from;
+    tk.raw = splice(tk.raw, heard, Math.round((from - tk.start) * rate), late, Math.round((until - from) * rate));
   }
 
-  const PAUSED = 'Paused. Resume continues the same take, Stop saves it.';
+  const PAUSED = 'Paused. Resume records into the same take from where the song is now. Stop saves it.';
   // ends the running segment. The last words are still on their way in, because of the delay
   function cutOff(next, msg, then) {
     silence();
@@ -272,18 +283,21 @@ function recorder(el, app) {
     cutOff('pausing', 'Pausing…', () => set('paused', PAUSED));
   }
 
-  async function resume() {
+  // carries on from wherever the song has been moved to since the pause
+  async function resume(at) {
     if (state !== 'paused') return 'The take is not paused';
+    const wanted = Math.max(0, at ?? app.position());
     try {
       if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
       set('resuming', 'Getting ready…');
       if (!stream) await micOn();
       const buffer = await loadBeat();
       if (state !== 'resuming') return null;
-      if (tk.at >= buffer.duration - .1) { stop(); return null; }
+      if (wanted >= buffer.duration - 1) throw Error('Move back from the end of the song, then resume');
+      tk.at = wanted;
       app.pause();
       // the beat starts during the count-in, so the singer comes back in with it
-      roll(buffer, tk.at, Math.min(COUNTIN, tk.at));
+      roll(buffer, wanted, Math.min(COUNTIN, wanted));
       return null;
     } catch (e) {
       silence(); capture = null;
@@ -417,7 +431,7 @@ function recorder(el, app) {
     }
     if (a === 'pause') {
       if (app.remotePause?.()) return;
-      return state === 'paused' ? resume() : pause();
+      return state === 'paused' ? resume().then(why => why && app.toast(why)) : pause();
     }
     if (a === 'play' && state === 'play') return stop();
     if (state !== 'idle') return app.toast('Stop first');
@@ -462,6 +476,8 @@ function recorder(el, app) {
   return {
     open, stop, listenShared: (...a) => listenShared(...a).catch(fail),
     busy: () => state !== 'idle',
+    // the song can be played and moved while idle or paused
+    locked: () => state !== 'idle' && state !== 'paused',
     pause, resume,
     phase: () => phaseOf(state),
     recording: () => phaseOf(state) !== 'off',
@@ -489,6 +505,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { assemble, splice, envelope, alignTake, encodeWav, measureDelay };
+if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, envelope, alignTake, encodeWav, measureDelay };
 else window.recorder = recorder;
 }
