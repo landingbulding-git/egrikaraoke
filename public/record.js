@@ -155,18 +155,8 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 // shared() the session's rows and recordings or null, fetchShared(row)
 // bake(row) rewrites a row whose pieces were moved, before it is recorded into
 // and for playing the vocals: tracks() every recording [{id,v,from,trimmed,regions,audible}], regions(row) what is kept
+// el: where the recording controls are: [data-a=mic|rec|cal], .r-mic, .r-meter, .r-phones, .r-delay and .r-status
 function recorder(el, app) {
-  el.innerHTML = `<div class="n-head">Recording</div><div class="r-row"></div><div class="r-body">
-    <button data-a="mic">Turn on microphone</button>
-    <select class="r-mic" aria-label="Microphone" hidden></select>
-    <div class="r-meter" aria-hidden="true"><i></i></div>
-    <label class="r-check"><input type="checkbox" class="r-phones"> I'm wearing wired headphones</label>
-    <button data-a="rec" class="r-rec">● Record</button>
-    <p class="r-status" role="status"></p>
-    <label class="r-delaybox">Delay correction <span><input type="number" class="r-delay" min="0" max="${MAXDELAY}" step="1"> ms</span></label>
-    <button data-a="cal">Measure delay</button>
-    <small class="r-help">To measure, one headphone is held against the singer's microphone. Then press the button.</small>
-  </div>`;
   const q = s => el.querySelector(s);
   const micSel = q('.r-mic'), meter = q('.r-meter i'), phones = q('.r-phones'), recBtn = q('.r-rec'),
     status = q('.r-status'), delayIn = q('.r-delay');
@@ -240,7 +230,12 @@ function recorder(el, app) {
   }
 
   const phaseOf = s => s === 'rec' ? 'rec' : 'off';
-  const buttons = phase => { recBtn.textContent = phase === 'rec' ? '❚❚ Pause' : '● Record'; };
+  const buttons = phase => {
+    const on = phase === 'rec';
+    recBtn.classList.toggle('on', on);
+    recBtn.title = on ? 'Pause the recording' : 'Record';
+    recBtn.setAttribute('aria-label', recBtn.title);
+  };
   function set(s, msg = '') {
     const was = phaseOf(state), now = phaseOf(s);
     state = s; status.textContent = msg;
@@ -370,7 +365,7 @@ function recorder(el, app) {
 
   // records into a row from wherever the song is
   async function record(at, row) {
-    if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
+    if (!phones.checked) { app.needSetup?.(); throw Error('Put on wired headphones and tick the box first'); }
     const id = row ?? app.row?.();
     if (!id) throw Error(session() ? 'The producer has to add a row first' : 'Add a row first');
     app.pause();
@@ -665,11 +660,10 @@ function recorder(el, app) {
   const run = f => Promise.resolve().then(f).catch(fail);
 
   el.addEventListener('click', e => {
-    const b = e.target.closest('button');
+    const b = e.target.closest('[data-a]');
     if (!b) return;
     if (e.detail) b.blur(); // so Space keeps controlling the song
     const a = b.dataset.a;
-    if (!a) return;
     if (a === 'rec') {
       if (app.remoteRecord?.()) return;
       if (mix) stop(); // recording starts from where the vocals had got to
@@ -680,6 +674,7 @@ function recorder(el, app) {
     else if (a === 'cal' && !app.remoteCalibrate?.()) run(() => calibrate());
   });
   el.addEventListener('change', e => {
+    if (![micSel, delayIn, phones].includes(e.target)) return;
     if (e.target === micSel) run(async () => { await micOn(micSel.value); set('idle'); });
     else if (e.target === delayIn) {
       delayIn.value = delay(delayIn.value);

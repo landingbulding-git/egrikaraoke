@@ -27,10 +27,12 @@ const redirect = (location, setting) => new Response(null, { status: 303, header
 
 const page = (msg = '', status = 200) => new Response(
   `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Sign in</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0c0e;color:#e8e8e8;font:15px Inter,system-ui,sans-serif}
-form{display:grid;gap:12px;width:260px}input,button{padding:10px 12px;border-radius:8px;border:1px solid #333;background:#16181c;color:inherit;font:inherit}
-button{background:#2dd4bf;color:#04201c;border:0;font-weight:600;cursor:pointer}p{margin:0;color:#f87171;min-height:1em}</style>
-<form method=post action="/"><input type=password name=password placeholder=Password autofocus required><button>Enter</button><p>${msg}</p></form>`,
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&display=swap" rel="stylesheet">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#33565e,#0b1215 55%,#000) #000;color:#f2f2f3;font:15px "Inter Tight",system-ui,sans-serif}
+form{display:grid;gap:12px;width:min(320px,86vw);padding:28px 24px;border-radius:18px;border:1px solid #ffffff14;background:#1e2023d9}
+h1{margin:0 0 4px;font-size:19px;text-align:center}input,button{padding:12px 14px;border-radius:10px;border:1px solid #ffffff14;background:#0008;color:inherit;font:inherit}
+button{background:#ffc79c;color:#2a1204;border:0;font-weight:600;cursor:pointer}p{margin:0;color:#ff8078;min-height:1em;text-align:center}</style>
+<form method=post action="/"><h1>EgriKaraoke</h1><input type=password name=password placeholder=Password aria-label=Password autofocus required><button>Enter</button><p>${msg}</p></form>`,
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 
 const stub = (env, id) => env.SESSION.get(env.SESSION.idFromName(id));

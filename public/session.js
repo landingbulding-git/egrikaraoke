@@ -50,6 +50,7 @@ function sharedSession(app) {
       : !producer ? (peers.producer ? 'Producer is here' : 'Waiting for the producer')
       : !peers.singer ? 'Waiting for the singer'
       : singerPhase === 'rec' ? 'Singer is recording' : singerReady ? 'Singer is ready to record' : 'Singer is here, microphone not ready';
+    status.classList.toggle('warn', !online() || (producer ? !peers.singer || !singerReady : !peers.producer));
     rec.remote(producer ? singerPhase : 'off');
   }
 
@@ -271,6 +272,8 @@ function sharedSession(app) {
     joined = true;
     document.body.classList.add('in-session', producer ? 'is-producer' : 'is-singer');
     $('rec').append(upText);
+    // the singer sets up the microphone there; for the producer it stays folded until needed
+    $('cardRec').classList.toggle('open', !producer);
     app.rows.use(sharedRows());
     if (producer) rec.showDelay('');
     connect();

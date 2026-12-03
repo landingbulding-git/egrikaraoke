@@ -1,7 +1,7 @@
 // Vocal rows: the list beside the waveform, the card of the selected row, and a small preview of every row.
 // Where rows are kept depends on the "store": this browser, or the shared session (see session.js).
 {
-const ROW_HEIGHT = 34;
+const ROW_HEIGHT = 38;
 const MAXBINS = 200000;
 
 // the name of a row's downloaded file, with its number in front so files keep the order of the list
@@ -400,13 +400,17 @@ function vocalRows(app) {
     const li = e.target.closest('li[data-id]');
     if (li && !e.target.closest('button') && !e.shiftKey && !e.ctrlKey && !e.metaKey) rename(+li.dataset.id);
   });
+  const download = row => run(async () => {
+    if (!entry(row.id)) throw Error('This row has nothing recorded yet');
+    app.download(rowFile(state.rows.indexOf(row) + 1, row.name), await rec.rowData(track(row.id)), 'audio/wav');
+  });
+  const saveSelected = () => current() ? download(current()) : toast('Add a row first');
   card.addEventListener('click', e => {
     const b = e.target.closest('[data-card]'), row = current();
     if (!b || !row || !store) return;
     b.blur();
-    const number = state.rows.indexOf(row) + 1;
-    run(async () => b.dataset.card === 'play' ? store.play(row.id)
-      : app.download(rowFile(number, row.name), await rec.rowData(track(row.id)), 'audio/wav'));
+    if (b.dataset.card === 'play') run(() => store.play(row.id));
+    else download(row);
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
@@ -442,7 +446,7 @@ function vocalRows(app) {
   render();
 
   return {
-    current, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
+    current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieces, pieceAt, grab, letGo, removePiece, chosen, moved, bake,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },

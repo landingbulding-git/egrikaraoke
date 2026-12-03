@@ -39,6 +39,8 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Singer and producer controls (2026-12-03):** the singer has no Record or Pause for recordings; only the producer starts and pauses them, and a recording is saved if the producer leaves. Delay correction and "Measure delay" are on the producer's screen and act on the singer's computer: the measurement plays there after a 5 s countdown, with one headphone held against the singer's microphone. Working alone (no session), all controls stay on one screen. Not tested before deploying.
 
+**New design (2026-12-03):** dark studio screen after a reference the user liked. Top bar: song name, Setup · Record · Export, session status. Karaoke over artwork drawn in `public/art.js`, with a side rail and the cards Selected row, Recording and Lyrics. Under it: Video · Split · Editor, the row and status, a position bar and the transport; "Beat / + Vocals" replaced "With vocals". Dragging the bar above the editor shrinks the artwork until only a slim lyric line is left. The singer gets the artwork, lyrics, the row and microphone cards and the transport. Sign-in and Join screens match. Not tried in a browser before deploying.
+
 ## Multiple vocal rows (agreed 2026-12-03; all four steps built, not yet tested, also not with 150+ rows)
 
 A row is a separate vocal track with its own audio. Producers may need 150 or more.
@@ -161,7 +163,7 @@ A 4-minute take is about 35 MB. Uploads go through the worker, which caps files 
 
 ## Code structure
 
-The app is in `public/`: `index.html` (page, lyric import, waveform), `karaoke.js`, `record.js`, `rows.js` (vocal rows), `download.js` (ZIP and vocals in one) and `session.js`. The server is `worker/index.js`.
+The app is in `public/`: `index.html` (page, lyric import, waveform), `art.js`, `karaoke.js`, `record.js`, `rows.js` (vocal rows), `download.js` (ZIP and vocals in one) and `session.js`. The server is `worker/index.js`.
 
 ## Assumptions to confirm
 
