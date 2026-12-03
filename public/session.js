@@ -18,7 +18,7 @@ function sharedSession(app) {
   const local = () => performance.timeOrigin + performance.now();
   let id = new URLSearchParams(location.search).get('s'), key = '', producer = true, joined = false;
   let ws = null, retry = 0, pinger = 0, samples = [], offset = 0, pending = 0;
-  let peers = {}, singerDelay = '', singerReady = false, singerPhase = 'off', recFrom = 0, beat = null, stale = false;
+  let peers = {}, singerDelay = '', singerReady = false, singerUploading = false, baking = false, singerPhase = 'off', recFrom = 0, beat = null, stale = false;
   const now = () => local() + offset;
   const base = () => '/api/sessions/' + id;
   const online = () => ws?.readyState === 1;
@@ -75,12 +75,22 @@ function sharedSession(app) {
     await rec.listenShared(async () => (await api('/takes/' + row)).arrayBuffer(), take, () => (at - now()) / 1000);
   }
 
+  // recording over moved pieces waits until the row's audio has them in place
+  async function prepare(command) {
+    baking = true;
+    rec.say('Preparing the moved audio…');
+    try { await app.rows.bake(command.row); rec.say(''); send(command); }
+    catch (e) { rec.say(''); toast('The moved audio could not be prepared: ' + e.message); }
+    baking = false;
+  }
+
   /* ---------- uploads ---------- */
   const queue = new Map();
   let uploading = false;
   function upload(take) {
     if (!id || take.session !== id) return;
     queue.set(take.id, { take });
+    hello();
     pump();
   }
   async function pump() {
@@ -111,10 +121,11 @@ function sharedSession(app) {
     }
     upText.textContent = '';
     uploading = false;
+    hello();
   }
 
   /* ---------- connection ---------- */
-  const hello = () => { if (!producer) send({ type: 'hello', ready: rec.ready(), recording: rec.phase(), row: rec.row(), delay: rec.delay() }); };
+  const hello = () => { if (!producer) send({ type: 'hello', ready: rec.ready(), recording: rec.phase(), row: rec.row(), delay: rec.delay(), uploading: queue.size > 0 }); };
   function connect() {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base()}/ws`);
     const mine = ws;
@@ -154,7 +165,7 @@ function sharedSession(app) {
       hello(); show();
     } else if (m.type === 'rows') apply(m);
     else if (m.type === 'reload') { stale = true; reloadWhenIdle(); }
-    else if (m.type === 'hello' && producer) { rec.showDelay(singerDelay = m.delay ?? ''); singerReady = !!m.ready; singerPhase = m.recording || 'off'; app.rows.live(singerPhase === 'rec' ? m.row : null); show(); }
+    else if (m.type === 'hello' && producer) { rec.showDelay(singerDelay = m.delay ?? ''); singerReady = !!m.ready; singerUploading = !!m.uploading; singerPhase = m.recording || 'off'; app.rows.live(singerPhase === 'rec' ? m.row : null); show(); }
     else if (m.type === 'note') { toast(String(m.text)); if (producer) rec.say(String(m.text)); }
     else if (m.type === 'delay') { if (!producer) rec.applyDelay(m.ms).then(report); }
     else if (m.type === 'calibrate') { if (!producer) rec.measure().then(report); }
@@ -191,6 +202,15 @@ function sharedSession(app) {
     select: row => edit('/selected', 'PUT', { row }),
     mix: rows => edit('/mix', 'PUT', { rows }),
     clips: rows => edit('/clips', 'PUT', { rows }),
+    // the row's audio is replaced by one with its moved pieces written into place
+    async bake(take, kept, flat) {
+      const next = await rec.rearrange(await (await api('/takes/' + take.id)).arrayBuffer(), take, kept);
+      await api(`/takes/${take.id}/peaks`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: new Blob([JSON.stringify(next.peaks)]) });
+      const headers = { 'content-type': 'audio/wav', 'x-from': next.from, 'x-length': next.length, 'x-clips': JSON.stringify(flat) };
+      await api('/takes/' + take.id, { method: 'PUT', headers, body: new Blob([next.data]) });
+      await refresh();
+      return next.peaks;
+    },
     async peaks(take) {
       try { return await (await api(`/takes/${take.id}/peaks`)).json(); }
       catch (e) {
@@ -341,7 +361,14 @@ function sharedSession(app) {
       else if (!online() || !peers.singer) toast('The singer is not connected');
       else if (!singerReady) toast('The singer has to turn on the microphone and tick the headphones box first');
       else if (!app.rows.current()) toast('Add a row first');
-      else { cancel(); au.pause(); send({ type: 'record', pos: au.currentTime, row: app.rows.selected() }); }
+      else if (baking) toast('Still preparing the moved audio');
+      else {
+        cancel(); au.pause();
+        const command = { type: 'record', pos: au.currentTime, row: app.rows.selected() };
+        if (!app.rows.moved(command.row)) send(command);
+        else if (singerUploading) toast('The singer is still uploading. Try again in a moment');
+        else prepare(command);
+      }
       return true;
     },
     // true on the producer's computer, where the delay shown is the singer's
@@ -366,7 +393,7 @@ function sharedSession(app) {
     recState(phase, pos, wait) { if (joined && !producer) { cancel(); send({ type: 'rec', phase, pos, at: now() + wait * 1000, row: rec.row() }); hello(); } },
     vocal(row, bin, v) { if (joined && !producer) send({ type: 'wave', row, bin, v }); },
     // true while the singer is recording, as seen from the producer's computer
-    recording: () => joined && producer && singerPhase === 'rec',
+    recording: () => joined && producer && (singerPhase === 'rec' || baking),
     changed: hello,
     songChanged: show,
     take: upload,

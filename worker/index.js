@@ -5,12 +5,13 @@ import { DurableObject } from 'cloudflare:workers';
 const MAXFILE = 95e6; // Cloudflare refuses requests over 100 MB on the free plan
 const MAXROWS = 600;
 const MONTH = 2592000;
-// a row's "clips" are the stretches of its recording that are kept, as [from,to] song seconds; none means all of it
+// a row's "clips" are its pieces, as [from,to] song seconds; none means all of it. A third number says how far
+// a piece has been moved from where it was recorded
 const stretches = (list) => (Array.isArray(list) ? list : []).slice(0, 500)
-  .filter((c) => Array.isArray(c) && c[0] >= 0 && c[1] > c[0]).map((c) => [+c[0], +c[1]]);
+  .filter((c) => Array.isArray(c) && c[0] >= 0 && c[1] > c[0]).map((c) => [+c[0], +c[1], ...(+c[2] ? [+c[2]] : [])]);
 // a stretch that has just been sung is kept, whatever was deleted there before
 const withStretch = (clips, [from, to]) => clips
-  .flatMap(([a, b]) => (b <= from || a >= to ? [[a, b]] : [...(a < from ? [[a, from]] : []), ...(b > to ? [[to, b]] : [])]))
+  .flatMap(([a, b, ...moved]) => (b <= from || a >= to ? [[a, b, ...moved]] : [...(a < from ? [[a, from, ...moved]] : []), ...(b > to ? [[to, b, ...moved]] : [])]))
   .concat([[from, to]]).sort((x, y) => x[0] - y[0]);
 const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const enc = new TextEncoder();
@@ -238,7 +239,9 @@ export class Session extends DurableObject {
         const entry = { id: takeId, from: Math.max(0, +h.get('x-from') || 0), length: Math.max(0, +h.get('x-length') || 0), v: Date.now(), trimmed: true };
         meta.takes = [...meta.takes.filter((t) => t.id !== takeId), entry];
         const row = meta.rows.find((r) => r.id === takeId);
-        if (row.clips) row.clips = stretches(parsed(h.get('x-sung'))).reduce(withStretch, row.clips);
+        // x-clips comes with a file whose moved pieces have been written into place
+        if (h.get('x-clips')) row.clips = stretches(parsed(h.get('x-clips')));
+        else if (row.clips) row.clips = stretches(parsed(h.get('x-sung'))).reduce(withStretch, row.clips);
         await changed();
         return Response.json({ v: entry.v });
       }

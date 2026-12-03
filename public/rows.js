@@ -14,8 +14,9 @@ const matching = (rows, query) => { const wanted = plain(query.trim()); return w
 // with any row soloed only the soloed ones are heard, otherwise all that aren't muted
 const heard = rows => { const solo = rows.some(r => r.solo); return r => !!(solo ? r.solo : !r.mute); };
 
-/* ---------- editing. A row's "clips" are the stretches of its recording that are kept, as [from,to] song seconds.
-   The audio itself is never cut, so everything can be undone. No clips means the whole recording. ---------- */
+/* ---------- editing. A row's "clips" are its pieces, as [from,to] song seconds. A third number says how far a piece has
+   been moved: it plays what was recorded that much earlier. The audio itself is not cut or moved, so everything can be
+   undone. No clips means the whole recording, in one piece. ---------- */
 const EDGE = .01; // closer to an edge than this counts as on it
 const round = t => Math.round(t * 1000) / 1000;
 // split cuts the clip under the playhead in two. left and right delete everything on that side of the playhead.
@@ -24,28 +25,49 @@ function edited(clips, kind, at) {
   const t = round(at);
   if (kind === 'split') {
     const i = clips.findIndex(([a, b]) => at > a + EDGE && at < b - EDGE);
-    return i < 0 ? null : [...clips.slice(0, i), [clips[i][0], t], [t, clips[i][1]], ...clips.slice(i + 1)];
+    if (i < 0) return null;
+    const [a, b, ...moved] = clips[i];
+    return [...clips.slice(0, i), [a, t, ...moved], [t, b, ...moved], ...clips.slice(i + 1)];
   }
   const left = kind === 'left';
   if (!clips.some(([a, b]) => left ? a < at - EDGE : b > at + EDGE)) return null;
-  return clips.flatMap(([a, b]) => left
-    ? (b > at + EDGE ? [[Math.max(a, t), b]] : [])
-    : (a < at - EDGE ? [[a, Math.min(b, t)]] : []));
+  return clips.flatMap(([a, b, ...moved]) => left
+    ? (b > at + EDGE ? [[Math.max(a, t), b, ...moved]] : [])
+    : (a < at - EDGE ? [[a, Math.min(b, t), ...moved]] : []));
+}
+// piece i moved `by` seconds. It doesn't overlap the others: dropped on one, it goes to the nearest place with room
+function shifted(clips, i, by) {
+  const [a, b, moved = 0] = clips[i], length = b - a, others = clips.filter((_, n) => n !== i);
+  let start = a, nearest = Infinity, free = 0;
+  for (const [c, d] of [...others, [Infinity, Infinity]]) {
+    if (c - free >= length - .001) {
+      const place = Math.max(free, Math.min(a + by, c - length));
+      if (Math.abs(place - a - by) < nearest) { nearest = Math.abs(place - a - by); start = place; }
+    }
+    free = d;
+  }
+  start = round(start);
+  const total = round(moved + start - a);
+  const clip = [start, round(b + start - a), ...(total ? [total] : [])];
+  return { clip, clips: [...others, clip].sort((x, y) => x[0] - y[0]) };
 }
 // a stretch that has just been sung is kept, whatever was deleted there before
 const withStretch = (clips, [from, to]) => clips
-  .flatMap(([a, b]) => b <= from || a >= to ? [[a, b]] : [...(a < from ? [[a, from]] : []), ...(b > to ? [[to, b]] : [])])
+  .flatMap(([a, b, ...moved]) => b <= from || a >= to ? [[a, b, ...moved]] : [...(a < from ? [[a, from, ...moved]] : []), ...(b > to ? [[to, b, ...moved]] : [])])
   .concat([[from, to]]).sort((x, y) => x[0] - y[0]);
-// the parts of the clips that lie within a recording
-const within = (clips, take) => clips.map(([a, b]) => [Math.max(a, take.from), Math.min(b, take.from + take.length)]).filter(([a, b]) => b > a);
+// the parts of the clips that have audio in a recording
+const within = (clips, take) => clips
+  .map(([a, b, ...moved]) => [Math.max(a, take.from + (moved[0] || 0)), Math.min(b, take.from + take.length + (moved[0] || 0)), ...moved])
+  .filter(([a, b]) => b > a);
 
-// app: { list, search (input), muteAll (button), selectAll (button), undo (button), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
+// app: { list, search (input), muteAll (button), selectAll (button), undo (button), remove (button, for a piece), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
-  const { list, search, muteAll, selectAll, undo: undoButton, card, rec, toast } = app;
+  const { list, search, muteAll, selectAll, undo: undoButton, remove: pieceButton, card, rec, toast } = app;
   let state = { rows: [], selected: null, takes: [] }, store = null, live = null;
   let shown = [], fetching = 0; // shown: the rows that match the search
   const marked = new Set(), history = []; // marked: rows selected besides the one that records. history: edits to undo
   const previews = new Map(); // row id -> { v: version drawn, data, loading }
+  let piece = null, dragged = null; // the piece that was clicked { id, start }. A row's pieces while one is dragged
 
   const current = () => state.rows.find(r => r.id === state.selected);
   const entry = id => state.takes.find(t => t.id === id);
@@ -53,7 +75,7 @@ function vocalRows(app) {
   const selection = () => new Set([...marked, ...(state.selected ? [state.selected] : [])]);
   // the kept stretches of a row, or null when it is whole
   const regions = id => {
-    const clips = find(id)?.clips, take = entry(id);
+    const clips = dragged?.id === id ? dragged.clips : find(id)?.clips, take = entry(id);
     return clips && take && id !== live ? within(clips, take) : null;
   };
   // a row's recording together with what is kept of it
@@ -76,6 +98,7 @@ function vocalRows(app) {
     selectAll.textContent = allSelected() ? 'Select one' : 'Select all';
     selectAll.disabled = shown.length < 2;
     undoButton.disabled = !history.length;
+    pieceButton.disabled = !piece;
     search.placeholder = state.rows.length === 1 ? 'Search 1 row' : `Search ${state.rows.length} rows`;
     const numbers = new Map(state.rows.map((r, i) => [r.id, i + 1]));
     list.replaceChildren(...shown.map(r => {
@@ -124,6 +147,7 @@ function vocalRows(app) {
     if (!current()) state.selected = state.rows[0]?.id ?? null;
     for (const id of previews.keys()) if (!state.rows.some(r => r.id === id)) previews.delete(id);
     for (const id of marked) if (id === state.selected || !find(id)) marked.delete(id);
+    if (piece && !selection().has(piece.id)) piece = null;
     render();
     if (state.selected !== before) reveal();
     // reads the recording, so only when there is something new to show
@@ -234,7 +258,7 @@ function vocalRows(app) {
     if (all) for (const r of shown) if (r.id !== state.selected) marked.add(r.id);
     refresh();
   }
-  const clearSelection = () => { if (marked.size) { marked.clear(); refresh(); } };
+  const clearSelection = () => { if (marked.size || piece) { marked.clear(); piece = null; refresh(); } };
 
   /* ---------- editing the selected rows ---------- */
   function keepClips(changes) {
@@ -253,18 +277,77 @@ function vocalRows(app) {
       if (clips) changes.push({ id, before: find(id).clips || null, clips });
     }
     if (!changes.length) return toast(kind === 'split' ? 'The playhead is not inside a recording of a selected row' : `Nothing to delete ${kind} of the playhead in the selected rows`);
+    piece = null;
+    remember(changes);
+    const done = { split: 'Split', left: 'Deleted left of the playhead in', right: 'Deleted right of the playhead in' }[kind];
+    toast(`${done} ${changes.length === 1 ? 'one row' : changes.length + ' rows'}`);
+  }
+  // changes: [{id,before,clips}], kept so that they can be undone
+  function remember(changes) {
     history.push(changes);
     if (history.length > 100) history.shift();
     keepClips(changes.map(({ id, clips }) => ({ id, clips })));
-    const done = { split: 'Split', left: 'Deleted left of the playhead in', right: 'Deleted right of the playhead in' }[kind];
-    toast(`${done} ${changes.length === 1 ? 'one row' : changes.length + ' rows'}`);
   }
   function undo() {
     if (!history.length || !allowed()) return;
     // a row that has been recorded or edited elsewhere since is left as it is
     const changes = history.pop().filter(c => JSON.stringify(find(c.id)?.clips) === JSON.stringify(c.clips));
     if (!changes.length) { refresh(); return toast('Those rows have changed since, nothing to undo'); }
+    piece = null;
     keepClips(changes.map(c => ({ id: c.id, clips: c.before })));
+  }
+
+  /* ---------- pieces: click one to select it, drag it to retime it ---------- */
+  const pieces = id => { const take = entry(id); return take && id !== live ? regions(id) || [[take.from, take.from + take.length]] : []; };
+  const pieceAt = (id, at) => pieces(id).findIndex(([a, b]) => at >= a && at < b);
+  const letGo = () => { if (piece) { piece = null; refresh(); } };
+  // selects the piece of a row at song position `at`, and returns the handle to drag it by. null where there is none
+  function grab(id, at) {
+    const clips = pieces(id), i = pieceAt(id, at);
+    if (i < 0) { letGo(); return null; }
+    const first = clips[i][0], before = find(id).clips || null;
+    piece = { id, start: first };
+    refresh();
+    return {
+      // by: seconds from where the piece was taken hold of
+      drag(by) {
+        const next = shifted(clips, i, by);
+        dragged = { id, clips: next.clips };
+        piece = { id, start: next.clip[0] };
+        app.redraw();
+      },
+      drop() {
+        const next = dragged, by = piece ? piece.start - first : 0;
+        dragged = null;
+        if (!next || Math.abs(by) < .001 || !allowed()) { if (next) piece = { id, start: first }; return refresh(); }
+        remember([{ id, before, clips: next.clips }]);
+        toast(`Moved ${Math.abs(by).toFixed(2)} s ${by > 0 ? 'later' : 'earlier'}`);
+      },
+      cancel() { dragged = null; piece = { id, start: first }; refresh(); },
+    };
+  }
+  function removePiece() {
+    if (!piece) return toast('Click a piece first');
+    if (!allowed()) return;
+    const { id, start } = piece, clips = pieces(id), i = clips.findIndex(([a]) => Math.abs(a - start) < EDGE);
+    piece = null;
+    if (i < 0) return refresh();
+    remember([{ id, before: find(id).clips || null, clips: clips.filter((_, n) => n !== i) }]);
+    toast('Piece deleted');
+  }
+  const chosen = id => piece?.id === id ? pieces(id).find(([a]) => Math.abs(a - piece.start) < EDGE) : undefined;
+
+  /* ---------- recording over moved pieces: the audio is first rewritten with them in place ---------- */
+  const moved = id => !!find(id)?.clips?.some(c => c[2]);
+  async function bake(id) {
+    const take = entry(id), kept = moved(id) && regions(id);
+    if (!take || !kept?.length) return;
+    const drawn = await store.bake(take, kept, kept.map(([a, b]) => [a, b]));
+    const p = preview(id);
+    p.data = new Uint8Array(0);
+    write(p, drawn.first, drawn.v);
+    p.v = entry(id)?.v;
+    app.redraw();
   }
 
   /* ---------- mute and solo ---------- */
@@ -327,17 +410,24 @@ function vocalRows(app) {
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
-  const remember = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected })); } catch (e) { toast('The browser could not store the rows'); } };
+  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected })); } catch (e) { toast('The browser could not store the rows'); } };
   const localStore = key => ({
     label: 'Selected row', playText: 'Play',
-    add: () => remember(key), rename: () => remember(key), select: () => remember(key), mix: () => remember(key), clips: () => remember(key),
-    remove: id => { remember(key); return rec.forget(id); },
+    add: () => persist(key), rename: () => persist(key), select: () => persist(key), mix: () => persist(key), clips: () => persist(key),
+    remove: id => { persist(key); return rec.forget(id); },
+    async bake(take, kept, flat) {
+      const drawn = await rec.rearrangeLocal(take.id, kept);
+      const takes = await rec.infos();
+      set({ ...state, takes, rows: state.rows.map(r => r.id === take.id ? { ...r, clips: flat } : r) });
+      persist(key);
+      return drawn;
+    },
     peaks: async take => ({ first: take.first, v: take.peaks }),
     play: id => rec.listen(id),
   });
   async function openLocal() {
     const song = rec.song(), key = 'karaoke-rows:' + song;
-    store = null; previews.clear(); marked.clear(); history.length = 0; search.value = ''; set({});
+    store = null; previews.clear(); marked.clear(); history.length = 0; piece = null; search.value = ''; set({});
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) {}
     const takes = await rec.infos(!saved);
@@ -346,21 +436,21 @@ function vocalRows(app) {
     saved ||= { rows: [...takes].sort((a, b) => b.id - a.id).map((t, i) => ({ id: t.id, name: 'Row ' + (i + 1) })) };
     store = localStore(key);
     set({ ...saved, takes });
-    remember(key);
+    persist(key);
   }
 
   render();
 
   return {
     current, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
-    point, toggleSelectAll, clearSelection, edit, undo,
+    point, toggleSelectAll, clearSelection, edit, undo, pieces, pieceAt, grab, letGo, removePiece, chosen, moved, bake,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,
     // the rows in view order, narrowed by the search
     list: () => shown,
     selected: () => state.selected,
-    use: next => { store = next; previews.clear(); marked.clear(); history.length = 0; refresh(); },
+    use: next => { store = next; previews.clear(); marked.clear(); history.length = 0; piece = null; refresh(); },
     openLocal: () => run(openLocal),
     // a recording was saved on this computer. sung: the stretch just recorded, if it was recorded
     saved: (id, sung) => {
@@ -381,6 +471,6 @@ function vocalRows(app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard, edited, withStretch, within };
+if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard, edited, shifted, withStretch, within };
 else Object.assign(window, { vocalRows, ROW_HEIGHT });
 }

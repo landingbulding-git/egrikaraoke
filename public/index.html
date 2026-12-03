@@ -110,12 +110,12 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
   <div class="tl-head">
     <button id="play">Play</button><button id="playMix" title="Play the song with the vocals that aren't muted">▶ With vocals</button><button id="muteAll">Mute all</button><span class="clock" id="clock">0:00.00</span>
     <select id="rate" aria-label="Speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
-    <div class="tools edits" role="group" aria-label="Edit the selected rows"><button id="cutLeft" title="Delete everything left of the playhead (Q)">⇤ Delete left</button><button id="cutSplit" title="Split at the playhead (S)">Split</button><button id="cutRight" title="Delete everything right of the playhead (W)">Delete right ⇥</button><button id="undo" title="Undo (Ctrl/⌘ + Z)">Undo</button><button id="selectAll" title="Select all rows (Ctrl/⌘ + A)">Select all</button></div>
+    <div class="tools edits" role="group" aria-label="Edit the selected rows"><button id="cutLeft" title="Delete everything left of the playhead (Q)">⇤ Delete left</button><button id="cutSplit" title="Split at the playhead (S)">Split</button><button id="cutRight" title="Delete everything right of the playhead (W)">Delete right ⇥</button><button id="cutPiece" title="Delete the selected piece (Delete)">Delete piece</button><button id="undo" title="Undo (Ctrl/⌘ + Z)">Undo</button><button id="selectAll" title="Select all rows (Ctrl/⌘ + A)">Select all</button></div>
     <input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
     <div class="tools"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
   <div id="area">
     <div id="side"><div class="side-beat"><div>Beat<button id="addRow">+ Row</button></div><input id="rowSearch" type="search" placeholder="Search rows" aria-label="Search rows by name" autocomplete="off"></div><ul id="rowList" aria-label="Vocal rows"></ul></div>
-    <div id="tl" title="Click to jump · ⌘/Ctrl + wheel to zoom"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
+    <div id="tl" title="Click to jump · drag a piece of a row to move it · ⌘/Ctrl + wheel to zoom"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -187,12 +187,14 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
   const list=rows.list(),top=rowList.scrollTop;c.save();c.beginPath();c.rect(0,BEAT,W,H-BEAT);c.clip();
   for(let n=Math.floor(top/ROW_HEIGHT);n<list.length;n++){const y=BEAT+n*ROW_HEIGHT-top;if(y>=H)break;
     const id=list[n].id;if(rows.isSelected(id)){c.fillStyle=id===rows.selected()?'#35b3a933':'#35b3a91c';c.fillRect(0,y,W,ROW_HEIGHT)}
-    // what has been deleted is not drawn
-    const kept=rows.regions(id);
-    c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);c.fillStyle=rows.audible(list[n].id)?'#e0a24a':'#e0a24a55';const v=rows.peaks(list[n].id),mid=y+ROW_HEIGHT/2;
-    for(let x=0;x<W;x++){if(kept){const t=(sl+x+.5)/pps;if(!kept.some(([a,b])=>t>=a&&t<b))continue}const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}
-    // a line where a recording has been split
-    if(kept){c.fillStyle='#ececf1';for(let i=1;i<kept.length;i++)if(kept[i][0]-kept[i-1][1]<.001)c.fillRect(X(kept[i][0])-sl-1,y+3,2,ROW_HEIGHT-7)}}
+    // a row's pieces: a faint line shows how far each reaches, a bright one where a recording was split, a box the one clicked
+    const kept=rows.regions(id),colour=rows.audible(list[n].id)?'#e0a24a':'#e0a24a55';
+    c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);const v=rows.peaks(id),mid=y+ROW_HEIGHT/2,pieces=rows.pieces(id),picked=rows.chosen(id);
+    if(picked){const x=X(picked[0])-sl,w=X(picked[1])-X(picked[0]);c.fillStyle='#ececf12e';c.fillRect(x,y+2,w,ROW_HEIGHT-5);c.strokeStyle='#ececf1';c.strokeRect(x+.5,y+2.5,Math.max(1,w-1),ROW_HEIGHT-6)}
+    c.fillStyle='#e0a24a44';for(const[a,b]of pieces)c.fillRect(X(a)-sl,mid,X(b)-X(a),1);
+    c.fillStyle=colour;
+    for(let x=0;x<W;x++){let shift=0;if(kept){const t=(sl+x+.5)/pps,k=kept.find(([a,b])=>t>=a&&t<b);if(!k)continue;shift=k[2]||0}const a=Math.max(0,Math.floor(((sl+x)/pps-shift)*50)),b=Math.floor(((sl+x+1)/pps-shift)*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}
+    c.fillStyle='#ececf1';for(let i=1;i<pieces.length;i++)if(pieces[i][0]-pieces[i-1][1]<.001)c.fillRect(X(pieces[i][0])-sl-1,y+3,2,ROW_HEIGHT-7)}
   c.restore()}
 // many changes in a row (scrolling, previews arriving) are drawn once per frame
 let frame=0;
@@ -210,20 +212,30 @@ tl.addEventListener('wheel',e=>{const r=tl.getBoundingClientRect(),vertical=Math
   // over the rows the wheel scrolls through them; over the beat, or with Shift, along the song
   else if(vertical&&!e.shiftKey&&e.clientY-r.top>BEAT){e.preventDefault();rowList.scrollTop+=e.deltaY}
   else if(vertical){e.preventDefault();tl.scrollLeft+=e.deltaY}},{passive:false});
-// press or drag on the waveform to jump; the other computer follows once you let go
+// press or drag on the waveform to jump; the other computer follows once you let go.
+// A press on a piece of a row selects it: let go to jump there, or drag to move the piece
 let scrubbing=false;
+const rowUnder=y=>y>BEAT&&rows.list()[Math.floor((y-BEAT+rowList.scrollTop)/ROW_HEIGHT)];
+tl.addEventListener('pointermove',e=>{if(scrubbing)return;const r=tl.getBoundingClientRect(),row=rowUnder(e.clientY-r.top);
+  tl.style.cursor=row&&!rowsLocked()&&rows.pieceAt(row.id,(e.clientX-r.left+tl.scrollLeft)/pps)>=0?'grab':''});
 tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
   // below clientHeight is the scrollbar
   const y=e.clientY-r.top;
   if(rowsLocked()||e.button||y>tl.clientHeight)return;
-  const row=y>BEAT&&rows.list()[Math.floor((y-BEAT+rowList.scrollTop)/ROW_HEIGHT)];if(row)rows.point(row.id,e);
+  const row=rowUnder(y);if(row)rows.point(row.id,e);
   // selecting more rows leaves the playhead where it is
   if(row&&(e.ctrlKey||e.metaKey||e.shiftKey))return;
   // vocals that were playing carry on from the new place
   const again=rec.mixing();if(again)rec.stop();
-  const seek=ev=>{au.currentTime=Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps)};scrubbing=true;seek(e);
-  const up=()=>{scrubbing=false;removeEventListener('pointermove',seek);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(again)rec.mix();else session?.seek()};
-  addEventListener('pointermove',seek);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
+  const place=ev=>Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps),seek=ev=>{au.currentTime=place(ev)};
+  const held=row?rows.grab(row.id,place(e)):null;if(!row)rows.letGo();
+  const left=tl.scrollLeft;let moving=false;
+  const move=ev=>{if(!held)return seek(ev);const by=ev.clientX-e.clientX+tl.scrollLeft-left;if(!moving&&Math.abs(by)<4)return;moving=scrubbing=true;tl.style.cursor='grabbing';held.drag(by/pps)};
+  if(!held){scrubbing=true;seek(e)}
+  const up=ev=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);scrubbing=false;tl.style.cursor='';
+    if(moving)ev.type==='pointercancel'?held.cancel():held.drop();else{if(held)seek(e);if(!again)session?.seek()}
+    if(again)rec.mix()};
+  addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
 
 /* ---------- karaoke ---------- */
 const drawKara=karaokeView($('kara'));
@@ -232,9 +244,9 @@ $('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
 const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:(row,sung)=>rows.saved(row,sung),regions:row=>rows.regions(row),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
-  tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
+  bake:row=>rows.bake(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
   elsewhere:()=>session?.elsewhere(),remoteDelay:ms=>session?.remoteDelay(ms),remoteCalibrate:()=>session?.remoteCalibrate(),measured:text=>session?.measured(text)});
-rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),card:$('rec').querySelector('.r-row'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
+rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rec').querySelector('.r-row'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),download,toast});
 $('dlRows').onclick=exporting.allRows;$('dlVocals').onclick=exporting.vocals;
@@ -243,6 +255,8 @@ $('muteAll').onclick=e=>{e.target.blur();rows.toggleAll()};
 const edit=kind=>{if(rowsLocked())return toast('Pause the recording first');if(rec.busy())rec.stop();rows.edit(kind,au.currentTime)};
 for(const[id,kind]of[['cutLeft','left'],['cutSplit','split'],['cutRight','right']])$(id).onclick=e=>{e.currentTarget.blur();edit(kind)};
 $('undo').onclick=e=>{e.target.blur();rows.undo()};
+const removePiece=()=>{if(rowsLocked())return toast('Pause the recording first');if(rec.busy())rec.stop();rows.removePiece()};
+$('cutPiece').onclick=e=>{e.currentTarget.blur();removePiece()};
 $('selectAll').onclick=e=>{e.target.blur();rows.toggleSelectAll()};
 $('playMix').onclick=e=>{e.target.blur();if(!rec.mixing()&&session&&!session.beforeMix())return;rec.mix()};
 // focus is dropped after seeking so Space keeps playing the song
@@ -256,6 +270,7 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summar
   if(!session?.singer()){
     if(command&&letter==='a'){e.preventDefault();return rows.toggleSelectAll()}
     if(command&&letter==='z'){e.preventDefault();return rows.undo()}
+    if(k==='Delete'||k==='Backspace'){e.preventDefault();return removePiece()}
     const kind={q:'left',s:'split',w:'right'}[letter];
     if(kind&&!command&&!e.altKey){e.preventDefault();return edit(kind)}
   }

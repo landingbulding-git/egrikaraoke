@@ -80,24 +80,36 @@ function padWav(buffer, from) {
   return out.buffer;
 }
 
-// A copy with only the stretches in `regions` left, each faded in and out over 5 ms so cuts don't click.
-// at: the song position of the first sample. No regions: everything is kept
-function masked(samples, rate, at, regions) {
-  if (!regions) return samples;
-  const out = new Float32Array(samples.length), joined = [];
-  // clips that only touch, as after a split, play on without a fade
-  for (const [a, b] of regions) {
+// A row's audio with its pieces where they belong and nothing else, each faded in and out over 5 ms so cuts don't click.
+// at: the song position of the first sample. regions: [[from,to,moved]], where `moved` takes the audio from that much
+// earlier. No regions: the audio as it is. Returns the samples and where they begin
+function arranged(samples, rate, at, regions) {
+  if (!regions) return { samples, at };
+  const joined = [];
+  // pieces that only touch, as after a split, play on without a fade
+  for (const [a, b, moved = 0] of regions) {
     const last = joined.at(-1);
-    if (last && a - last[1] < .001) last[1] = b; else joined.push([a, b]);
+    if (last && a - last[1] < .001 && Math.abs(moved - last[2]) < .001) last[1] = b; else joined.push([a, b, moved]);
   }
-  for (const [a, b] of joined) {
-    const start = Math.max(0, Math.round((a - at) * rate)), end = Math.min(samples.length, Math.round((b - at) * rate));
-    if (end <= start) continue;
-    out.set(samples.subarray(start, end), start);
-    const fade = Math.min(Math.round(.005 * rate), (end - start) >> 1);
-    for (let i = 0; i < fade; i++) { out[start + i] *= i / fade; out[end - 1 - i] *= i / fade; }
+  const origin = Math.min(at, ...joined.map(r => r[0]));
+  const end = Math.max(at + samples.length / rate, ...joined.map(r => r[1]));
+  const out = new Float32Array(Math.max(1, Math.round((end - origin) * rate)));
+  for (const [a, b, moved] of joined) {
+    let source = Math.round((a - moved - at) * rate), start = Math.round((a - origin) * rate), n = Math.round((b - a) * rate);
+    if (source < 0) { n += source; start -= source; source = 0; }
+    n = Math.min(n, samples.length - source, out.length - start);
+    if (n <= 0) continue;
+    out.set(samples.subarray(source, source + n), start);
+    const fade = Math.min(Math.round(.005 * rate), n >> 1);
+    for (let i = 0; i < fade; i++) { out[start + i] *= i / fade; out[start + n - 1 - i] *= i / fade; }
   }
-  return out;
+  return { samples: out, at: origin };
+}
+
+// the arranged audio cut to run from the first piece to the last, to be stored as the row's recording
+function flattened(samples, rate, at, regions) {
+  const all = arranged(samples, rate, at, regions), from = regions[0][0], to = regions.at(-1)[1];
+  return { from, samples: all.samples.slice(Math.round((from - all.at) * rate), Math.round((to - all.at) * rate)) };
 }
 
 // samples start QUIET seconds before the first click. Returns the delay in ms, or null if the clicks weren't heard reliably.
@@ -141,6 +153,7 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 // the voice waveform: vocal(row,firstBin,values), saved(row,sung) with the [from,to] just recorded
 // and for shared sessions: remoteRecord(), recState(phase,position,secondsUntilStart), changed(), session(), take(take),
 // shared() the session's rows and recordings or null, fetchShared(row)
+// bake(row) rewrites a row whose pieces were moved, before it is recorded into
 // and for playing the vocals: tracks() every recording [{id,v,from,trimmed,regions,audible}], regions(row) what is kept
 function recorder(el, app) {
   el.innerHTML = `<div class="n-head">Recording</div><div class="r-row"></div><div class="r-body">
@@ -365,6 +378,7 @@ function recorder(el, app) {
     app.seek(start); // the lyrics show that place while getting ready
     set('busy', 'Getting ready…');
     await delaying;
+    if (!session()) await app.bake?.(id); // in a session the producer's computer has done it
     if (!stream) await micOn();
     const buffer = await loadBeat();
     const found = await current(id);
@@ -432,9 +446,9 @@ function recorder(el, app) {
     const buffer = await loadBeat();
     if (state !== 'busy') return;
     app.pause();
-    const voice = bufferOf(masked(take.raw, take.rate, take.from - take.delay / 1000, app.regions?.(id)), take.rate);
-    from = take.from; t0 = frameAfter(.15);
-    const n = play(voice, t0, take.delay / 1000);
+    const row = arranged(voiced(take), take.rate, take.from, app.regions?.(id));
+    from = row.at; t0 = frameAfter(.15);
+    const n = play(bufferOf(row.samples, take.rate), t0, 0);
     play(buffer, t0, from);
     n.onended = () => stop();
     set('play', 'Playing the row');
@@ -450,11 +464,11 @@ function recorder(el, app) {
     const buffer = await loadBeat();
     const file = await ctx.decodeAudioData(await fetchData());
     if (state !== 'busy' || mineNow !== asked) return;
-    const voice = kept({ buffer: file, at: entry.trimmed ? entry.from : 0 }, entry.regions).buffer;
+    const row = kept({ buffer: file, at: entry.trimmed ? entry.from : 0 }, entry.regions), voice = row.buffer;
     app.pause();
     const wait = due();
-    from = entry.from + Math.max(0, .1 - wait); t0 = frameAfter(Math.max(.1, wait));
-    const inFile = entry.trimmed ? from - entry.from : from;
+    from = (entry.regions?.[0]?.[0] ?? entry.from) + Math.max(0, .1 - wait); t0 = frameAfter(Math.max(.1, wait));
+    const inFile = from - row.at;
     if (inFile >= voice.duration) return set('idle');
     play(voice, t0, inFile).onended = () => stop();
     play(buffer, t0, from);
@@ -467,8 +481,12 @@ function recorder(el, app) {
     buffer.copyToChannel(samples, 0);
     return buffer;
   };
-  // a row's audio with its deleted stretches silenced
-  const kept = (clip, regions) => regions ? { buffer: bufferOf(masked(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, regions), clip.buffer.sampleRate), at: clip.at } : clip;
+  // a row's audio with its pieces in place
+  const kept = (clip, regions) => {
+    if (!regions) return clip;
+    const row = arranged(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, regions);
+    return { buffer: bufferOf(row.samples, clip.buffer.sampleRate), at: row.at };
+  };
   // a row's audio, and the song position where it begins
   async function readClip(track) {
     if (session()) {
@@ -597,16 +615,31 @@ function recorder(el, app) {
   // a row as a file that starts where the beat starts
   async function rowData(track) {
     if (session()) {
-      let data = await app.fetchShared(track.id);
-      if (track.regions) {
-        const file = await (await audio()).decodeAudioData(data);
-        data = encodeWav(masked(file.getChannelData(0), file.sampleRate, track.trimmed ? track.from : 0, track.regions), file.sampleRate);
-      }
-      return track.trimmed ? padWav(data, track.from) : data;
+      const data = await app.fetchShared(track.id), at = track.trimmed ? track.from : 0;
+      if (!track.regions) return track.trimmed ? padWav(data, at) : data;
+      const file = await (await audio()).decodeAudioData(data);
+      const row = arranged(file.getChannelData(0), file.sampleRate, at, track.regions);
+      return padWav(encodeWav(row.samples, file.sampleRate), row.at);
     }
     const t = await mine(track.id);
     if (!t) throw Error('This row could not be read');
-    return encodeWav(masked(alignTake(t.raw, t.rate, t.from, t.delay), t.rate, 0, track.regions), t.rate);
+    return encodeWav(arranged(alignTake(t.raw, t.rate, t.from, t.delay), t.rate, 0, track.regions).samples, t.rate);
+  }
+  // before recording over moved pieces, a row's audio is rewritten with them in place
+  async function rearrange(data, take, regions) {
+    const file = await (await audio()).decodeAudioData(data), rate = file.sampleRate;
+    const row = flattened(file.getChannelData(0), rate, take.trimmed ? take.from : 0, regions);
+    return { data: encodeWav(row.samples, rate), from: row.from, length: row.samples.length / rate, peaks: envelope(row.samples, rate, row.from) };
+  }
+  async function rearrangeLocal(id, regions) {
+    const t = await mine(id);
+    if (!t) throw Error('This row could not be read');
+    const row = flattened(voiced(t), t.rate, t.from, regions), late = Math.round(t.delay / 1000 * t.rate);
+    t.raw = new Float32Array(late + row.samples.length);
+    t.raw.set(row.samples, late);
+    t.from = row.from;
+    await changedHere(t);
+    return envelope(row.samples, t.rate, row.from);
   }
   // these rows as one file, as long as the song. Only one row's audio is held at a time
   async function vocalsData(tracks, progress) {
@@ -615,7 +648,8 @@ function recorder(el, app) {
     for (const [i, track] of tracks.entries()) {
       progress(i);
       const clip = await readClip(track);
-      mixed.add(masked(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, track.regions), clip.at);
+      const row = arranged(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, track.regions);
+      mixed.add(row.samples, row.at);
     }
     return encodeWav(mixed.finish(), song.sampleRate);
   }
@@ -665,7 +699,7 @@ function recorder(el, app) {
   })();
 
   return {
-    open, stop, rowChanged, mixChanged, infos, forget, rowData, vocalsData, peaksOf, load: get,
+    open, stop, rowChanged, mixChanged, infos, forget, rearrange, rearrangeLocal, rowData, vocalsData, peaksOf, load: get,
     // plays the song with the vocals, or pauses it
     mix: () => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(playMix); },
     mixing: () => !!mix,
@@ -734,6 +768,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, padWav, masked, envelope, alignTake, encodeWav, measureDelay };
+if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, padWav, arranged, flattened, envelope, alignTake, encodeWav, measureDelay };
 else window.recorder = recorder;
 }
