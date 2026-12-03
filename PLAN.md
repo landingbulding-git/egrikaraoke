@@ -8,12 +8,12 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 |---|---|
 | 1. Karaoke view | Built and on `main`. Not yet tried with a real song |
 | 2. Recording | Built and on `main`. Tested with a fake microphone only; timing on real hardware is unverified |
-| 3. Shared session | **In progress** on branch `cloudflare-phase3`. See "Continue here" |
+| 3. Shared session | **In progress** on `main`. See "Continue here" |
 | 4. Live talk | Not started |
 
 ## Continue here
 
-Do not merge `cloudflare-phase3` into `main` until it works: the branch removes the Vercel files.
+`cloudflare-phase3` was merged into `main` on 2026-12-03 before it had been run; work continues on `main`. The Vercel files are gone, so the Cloudflare version is the only complete one.
 
 **Decided:** host on Cloudflare (Worker + Durable Objects + R2), in the **EgriProd Cloudflare account** (ID starts `e5d566ad`), not the `gmail` account (ID starts `074bfd6f`). Run `wrangler whoami` before creating or deploying anything. The free R2 allowance is shared with the EgriProd review portal's `egriprod-review` bucket; this app gets its own bucket, `egrikaraoke`.
 
