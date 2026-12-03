@@ -31,30 +31,14 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 .drop button:disabled{opacity:.4;cursor:default}
 .drop .fb.ok::after{content:"✓";margin-left:auto;padding-left:12px}
 .drop hr{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}
-#busy{margin-left:10px;font-size:13px;color:var(--wordb)}
 .clock{font-variant-numeric:tabular-nums;font-size:14px;margin:0 6px;min-width:128px}
 .sp{flex:1}
 .mid{display:flex;min-height:0}
 .mon-wrap{flex:1;display:grid;place-items:center;margin:10px;min-height:0;container-type:size}
 .mon{position:relative;width:min(100cqw,100cqh*16/9);aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
-#notes{width:clamp(230px,26vw,340px);display:flex;flex-direction:column;min-height:0;overflow:auto;border-left:1px solid var(--line);background:var(--pan)}
 .n-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);font-weight:600}
-#nList{flex:1;overflow-y:auto;margin:0;padding:0;list-style:none}
-#nList li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 8px;padding:8px 10px;border-bottom:1px solid var(--line)}
-#nList button{min-height:26px;padding:0 8px;font-size:12px;font-variant-numeric:tabular-nums}
-#nList small{color:var(--mut);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#nList p{grid-column:1/-1;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-#nList .empty{display:block;color:var(--mut);border:0}
-.n-form{display:grid;gap:6px;padding:8px 10px;border-top:1px solid var(--line)}
-#nText{width:100%;height:64px;resize:none;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
-#nText:focus{outline:2px solid var(--wordb);outline-offset:1px}
-#nAdd{justify-content:center;font-variant-numeric:tabular-nums}
 #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
-#bgimg,#bgvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:16px;text-align:center;padding:20px}
-.mon iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
-#verr{position:absolute;left:8px;right:8px;bottom:8px;max-height:70%;overflow:auto;display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--ph);border-radius:6px;background:#2a1215;font-size:13px}
-#verr span{flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
 .tl-head{display:flex;gap:10px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);color:var(--mut);font-size:12px;flex-wrap:wrap}
 .tl-head b{color:var(--ink);font-weight:500}
 .tools{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-right:8px}.tools button{min-height:34px;padding:0 8px}.tools svg{width:20px;height:20px}
@@ -81,7 +65,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #ph::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:var(--ph)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#000;padding:9px 15px;border-radius:7px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
-@media(max-width:700px){#tl{height:230px}.clock{min-width:0}.mid{flex-direction:column}#notes{width:auto;height:50%;border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:700px){#tl{height:230px}.clock{min-width:0}.mid{flex-direction:column}}
 #bKara{margin-left:auto;min-height:28px}#bKara[aria-pressed=true]{border-color:var(--wordb);color:var(--wordb)}
 #kara,#kSeek,#rec{display:none}
 .karaoke #rec{display:flex;flex-direction:column;width:clamp(230px,26vw,320px);min-height:0;overflow:auto;border-left:1px solid var(--line);background:var(--pan)}
@@ -97,7 +81,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 .k-line{min-height:1.3em;line-height:1.3;overflow-wrap:anywhere}
 .k-now{font-size:5.5cqw}.k-next{font-size:4cqw;opacity:.45}
 .k-line span{background:linear-gradient(90deg,#35e0cf var(--p,0%),#ffffff80 var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
-.karaoke :is(#stage,#verr,#notes,#tl,#selInfo,.edit-only,.mon iframe,.menu:nth-of-type(2)){display:none}
+.karaoke :is(#stage,#tl,#selInfo,.edit-only,.menu:nth-of-type(2)){display:none}
 .karaoke #kSeek{display:block;flex:1;min-width:160px;accent-color:var(--wordb)}
 .karaoke .tl-head .sp{display:none}
 #sStat{margin-left:10px;font-size:13px;color:var(--mut)}
@@ -114,17 +98,12 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 <nav class="menubar">
   <details class="menu"><summary>File</summary><div class="drop">
     <label class="fb" id="lbT">Upload lyrics (SRT / JSON / document)<input id="fT" type="file" accept=".srt,.json,.txt,.md,.docx,.doc,.odt,.rtf,.pdf,.html,.htm,.pages"></label>
-    <label class="fb" id="lbB">Upload background (image / video)<input id="fB" type="file" accept="image/*,video/*,.mkv,.avi,.wmv,.flv,.m4v,.mov,.mpg,.mpeg,.3gp,.mts,.m2ts,.mxf,.vob"></label>
     <label class="fb" id="lbA">Upload sound (MP3)<input id="fA" type="file" accept="audio/*,.mp3,.wav"></label>
-    <label class="fb" id="lbV">Upload code (TSX)<input id="fV" type="file" accept=".tsx,.jsx,.ts,.js"></label>
     <hr><button id="sJ">Save JSON</button><button id="sS">Save SRT</button>
   </div></details>
   <details class="menu"><summary>Edit</summary><div class="drop">
     <button id="undo">Undo</button>
-    <button id="vx" disabled>Remove code</button>
-    <button id="ai" title="Time every word automatically from the MP3">Fit with AI</button>
   </div></details>
-  <span id="busy" role="status" hidden>Fitting with AI…</span>
   <details class="menu" id="sMenu"><summary>Session</summary><div class="drop">
     <button data-s="new">Create session from this song</button>
     <button data-s="link" hidden>Copy the singer's invite link</button>
@@ -134,12 +113,8 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
   <span id="sStat" role="status"></span>
   <button id="bKara" aria-pressed="false">Karaoke</button>
 </nav>
-<div class="mid"><div class="mon-wrap"><div class="mon" id="mon"><img id="bgimg" alt="" hidden><video id="bgvid" muted playsinline preload="auto" hidden></video><div id="stage"></div><div class="msg" id="msg">Load the lyrics (SRT or TXT) and the MP3 (or drop them here).</div><div id="kara"></div><div id="verr" hidden><span id="verrT"></span><button id="verrC">Copy error</button></div></div></div>
-  <aside id="notes" aria-label="Comments" hidden>
-    <div class="n-head">Comments<button id="nSave">Download JSON</button></div>
-    <ul id="nList"></ul>
-    <div class="n-form"><textarea id="nText" aria-label="New comment" placeholder="What should change here? (Enter saves, Shift+Enter for a new line)"></textarea><button id="nAdd">Add comment</button></div>
-  </aside><aside id="rec" aria-label="Recording"></aside></div>
+<div class="mid"><div class="mon-wrap"><div class="mon" id="mon"><div id="stage"></div><div class="msg" id="msg">Load the lyrics (SRT or TXT) and the MP3 (or drop them here).</div><div id="kara"></div></div></div>
+  <aside id="rec" aria-label="Recording"></aside></div>
 <div>
   <div class="tl-head"><div class="tools">
       <button id="bDL" class="edit-only" title="Delete left of playhead (Q)" aria-label="Delete left"><svg viewBox="0 0 20 20"><rect x="2" y="5" width="7" height="10" rx="1.5" fill="currentColor" opacity=".3"/><rect x="10" y="2" width="1.6" height="16" fill="#ff4d4d"/><rect x="13" y="5" width="5" height="10" rx="1.5" fill="currentColor"/></svg></button>
@@ -214,7 +189,7 @@ const parseSrt=t=>t.replace(/\r/g,'').trim().split(/\n\s*\n/).map(b=>{const l=b.
 function fromSrt(cues){const lines=[],words=[],phrased=cues.some(c=>/\S\s+\S/.test(c.text));cues.forEach(c=>{
   const ws=c.text.split(/\s+/).filter(Boolean),wt=ws.map(w=>w.length+2),tot=wt.reduce((a,b)=>a+b,0),span=(c.end-c.start)*.9;let acc=0;
   ws.forEach((w,i)=>{const s=c.start+acc/tot*span;acc+=wt[i];words.push({text:w,s:r3(s),e:r3(c.start+acc/tot*span),...(!i&&phrased&&{br:true})})})});return{lines,words}}
-// Plain lyrics have no timing: spread the words over the song as a draft for "Fit with AI".
+// Plain lyrics have no timing: spread the words over the song as a draft to adjust by hand.
 // Skips [Chorus]-style label lines and tokens without a letter or digit.
 const txtWords=t=>t.split(/\r?\n/).filter(l=>!/^\s*\[[^\]]*\]\s*$/.test(l)).flatMap(l=>l.split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).map((text,i)=>i?{text}:{text,br:true}));
 const sameText=(a,b)=>a.map(w=>w.text).join(' ')===b.map(w=>w.text).join(' ');
@@ -277,47 +252,19 @@ async function loadText(f){if(!LYRICS.test(f.name))return toast('That file type 
   if(isTxt){let sv=null;try{sv=JSON.parse(localStorage.getItem('lyricsync4:'+name))}catch(e){}
     // restore earlier edits only if they belong to exactly these lyrics
     if(sv&&sv.words&&sameText(sv.words,lyr)){keepBr(sv.words,lyr);D=sv;toast('Your earlier edits were restored')}
-    else{D={artist:'',title:'',lines:[],words:spread(lyr),draft:true};toast('Lyrics loaded. Load the MP3, then press Fit with AI')}}
+    else{D={artist:'',title:'',lines:[],words:spread(lyr),draft:true};toast('These lyrics have no timing. Time the words in the editor')}}
   else if(/\.json$/i.test(f.name)){const j=JSON.parse(txt);D={artist:j.artist||'',title:j.title||'',...fromJson(j)}}
   else{D={artist:'',title:'',...fromSrt(parseSrt(txt))};let sv=null,old=null;try{sv=JSON.parse(localStorage.getItem('lyricsync4:'+name));old=JSON.parse(localStorage.getItem('lyricsync3:'+name))}catch(e){}
     if(sv&&sv.words&&sv.words.length){keepBr(sv.words,D.words);D=sv;toast('Your earlier edits were restored')}
     else if(old&&old.words&&old.words.length){D={...old,lines:[]};toast('Your earlier word timings were restored (scenes cleared)')}}
-  undo=[];sel=null;selW.clear();$('lbT').classList.add('ok');ready();build();loadNotes()}
+  undo=[];sel=null;selW.clear();$('lbT').classList.add('ok');ready();build()}
 async function loadAudio(f){audioFile=f;au.src=URL.createObjectURL(f);rec.open();$('lbA').classList.add('ok');ready();
   try{const ac=new AudioContext();const buf=await ac.decodeAudioData(await f.arrayBuffer());dur=buf.duration;const ch=buf.getChannelData(0),per=Math.floor(buf.sampleRate/200),n=Math.floor(ch.length/per);
     peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();if(D.draft)D.words=spread(D.words);build()}catch(e){toast('Could not draw the waveform for this file')}}
 const ready=()=>{$('msg').hidden=!!(au.src&&D.words.length);if(!au.src&&D.words.length)$('msg').textContent='Now load the MP3.'};
 $('fT').onchange=e=>e.target.files[0]&&loadText(e.target.files[0]);$('fA').onchange=e=>e.target.files[0]&&loadAudio(e.target.files[0]);
-/* ---------- background: image or video ---------- */
-const VIDEO=/\.(mp4|m4v|mov|webm|ogv|mkv|avi|wmv|flv|mpe?g|3gp|m?2?ts|mts|mxf|vob)$/i,bgv=$('bgvid');
-let bgJob=0,ff=null;
-function loadBg(f){const job=++bgJob,img=f.type.startsWith('image/');if(ff){ff.terminate();ff=null}
-  bgv.onerror=bgv.onloadedmetadata=null;bgv.removeAttribute('src');bgv.load();bgv.hidden=true;$('bgimg').hidden=true;$('lbB').classList.remove('ok');
-  const done=el=>{el.hidden=false;$('lbB').classList.add('ok')};
-  if(img){$('bgimg').src=URL.createObjectURL(f);return done($('bgimg'))}
-  const show=(blob,converted)=>{const fail=()=>{bgv.onerror=bgv.onloadedmetadata=null;converted?toast('Could not play this video'):convertBg(f,job,show)};
-    bgv.onerror=fail;bgv.onloadedmetadata=()=>{if(!bgv.videoWidth)return fail();done(bgv);if(converted)toast('Video ready')};bgv.src=URL.createObjectURL(blob)};
-  show(f)}
-// Formats the browser can't play (AVI, WMV, ProRes…) are converted to MP4 here in the browser; nothing is uploaded.
-async function convertBg(f,job,show){const say=m=>{if(job===bgJob)toast(m)};say('Converting the video, this can take a while…');let mine;
-  try{const cdn='https://cdn.jsdelivr.net/npm/@ffmpeg/',{FFmpeg}=await import(cdn+'ffmpeg@0.12.10/dist/esm/index.js');if(job!==bgJob)return;
-    mine=ff=new FFmpeg();ff.on('progress',({progress:p})=>say('Converting the video… '+Math.min(99,Math.max(0,Math.round(p*100)))+'%'));
-    // a cross-origin worker is not allowed, so load it through a same-origin blob
-    await mine.load({classWorkerURL:URL.createObjectURL(new Blob([`import "${cdn}ffmpeg@0.12.10/dist/esm/worker.js"`],{type:'text/javascript'})),
-      coreURL:cdn+'core@0.12.6/dist/esm/ffmpeg-core.js',wasmURL:cdn+'core@0.12.6/dist/esm/ffmpeg-core.wasm'});
-    const inp='in.'+f.name.split('.').pop();await mine.writeFile(inp,new Uint8Array(await f.arrayBuffer()));
-    if(await mine.exec(['-i',inp,'-an','-vf','scale=trunc(min(1280\\,iw)/2)*2:-2','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','out.mp4']))throw Error('ffmpeg failed');
-    const out=await mine.readFile('out.mp4');if(job===bgJob)show(new Blob([out],{type:'video/mp4'}),true)}
-  catch(e){console.error(e);say('Could not convert this video. Try an MP4.')}
-  finally{if(mine){mine.terminate();if(ff===mine)ff=null}}}
-// The song is the only clock: the video follows it and loops if it is shorter.
-function bgSync(t){const d=bgv.duration;if(bgv.hidden||!d)return;const want=isFinite(d)?t%d:t,off=Math.abs(bgv.currentTime-want);
-  bgv.playbackRate=au.playbackRate;
-  if(!bgv.seeking&&off>(au.paused?.04:.3))bgv.currentTime=want;
-  if(au.paused){if(!bgv.paused)bgv.pause()}else if(bgv.paused)bgv.play().catch(()=>{})}
-$('fB').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadBg(f)};
 document.addEventListener('dragover',e=>e.preventDefault());
-document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())return;for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(/\.(tsx|jsx|ts|js)$/i.test(f.name))loadVideo(f);else if(f.type.startsWith('image/')||f.type.startsWith('video/')||VIDEO.test(f.name))loadBg(f);else loadAudio(f)}});
+document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())return;for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(f.type.startsWith('audio/')||/\.(mp3|wav)$/i.test(f.name))loadAudio(f);else toast('That file type is not supported')}});
 
 /* ---------- timeline ---------- */
 const X=t=>t*pps;
@@ -456,147 +403,6 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summar
   else if(sel&&(k==='Delete'||k==='Backspace')&&sel.t==='w'){e.preventDefault();snap();const del=selW.size?[...selW]:[sel.i];del.sort((a,b)=>a-b).forEach(i=>{if(D.words[i].br&&D.words[i+1])D.words[i+1].br=true});D.words=D.words.filter((_,i)=>!del.includes(i));sel=null;selW.clear();build()}
   else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-1:1)*(e.shiftKey?.1:1))}});
 
-/* ---------- fit with AI ---------- */
-// Songs go up as they are. Only huge files (long WAVs) are re-encoded to a mono 64 kbps MP3 first,
-// because the worker has to hold the whole upload in its limited memory.
-const MAXUP=40e6;
-async function shrink(f){
-  if(!window.lamejs)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';sc.onload=ok;sc.onerror=()=>no(Error('Could not load the MP3 compressor'));document.head.appendChild(sc)});
-  const R=22050,ac=new AudioContext(),buf=await ac.decodeAudioData(await f.arrayBuffer());ac.close();
-  const off=new OfflineAudioContext(1,Math.ceil(buf.duration*R),R),src=off.createBufferSource();src.buffer=buf;src.connect(off.destination);src.start();
-  const pcm=(await off.startRendering()).getChannelData(0),int=Int16Array.from(pcm,v=>Math.max(-1,Math.min(1,v))*32767);
-  const enc=new lamejs.Mp3Encoder(1,R,64),out=[];
-  for(let i=0;i<int.length;i+=1152)out.push(enc.encodeBuffer(int.subarray(i,i+1152)));
-  out.push(enc.flush());
-  const small=new File(out,'audio.mp3',{type:'audio/mpeg'});
-  if(small.size>MAXUP)throw Error('This song is too long to upload');
-  return small}
-// The model splits text into words its own way (e.g. around hyphens or brackets), so times are matched
-// letter by letter, not word by word. A word without letters or digits takes the end of the one before it.
-const letters=s=>[...s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,'')];
-function matchTimes(texts,tokens){const at=[];
-  tokens.forEach(t=>{const k=letters(t.text),step=(t.end-t.start)/k.length;
-    k.forEach((c,i)=>at.push({c,s:t.start+step*i,e:i===k.length-1?t.end:t.start+step*(i+1)}))});
-  const want=texts.map(letters);let i=0,last=0;
-  const times=want.map((w,n)=>{if(!w.length)return{s:last,e:last};
-    if(w.some((c,j)=>!at[i+j]||at[i+j].c!==c))throw Error(`The AI's text stops matching the lyrics at "${texts[n]}" (word ${n+1}), nothing was changed`);
-    const s=at[i].s;i+=w.length;last=at[i-1].e;return{s,e:last}});
-  if(i!==at.length)throw Error('The AI returned more text than the lyrics, nothing was changed');
-  return times}
-// Writes the model's timings into D. Pinned (hand-edited) words stay put; scenes move with their words.
-function applyTimes(times){const W=D.words,scenes=D.lines.map((l,li)=>{const ws=wordsOf(li);return{l,ws,lead:ws.length?Math.max(0,ws[0].s-l.start):0,tail:ws.length?Math.max(0,l.end-ws.at(-1).e):0}});
-  W.forEach((w,i)=>{if(!w.pin){w.s=times[i].s;w.e=Math.max(times[i].e,times[i].s+MINW)}});
-  // no overlaps: first make room before each pinned word, then push later words forward
-  for(let i=W.length-2;i>=0;i--){const w=W[i],n=W[i+1];if(!w.pin&&w.e>n.s){w.e=Math.max(n.s,MINW);w.s=Math.max(0,Math.min(w.s,w.e-MINW))}}
-  for(let i=1;i<W.length;i++){const w=W[i],p=W[i-1];if(!w.pin&&w.s<p.e){w.s=p.e;w.e=Math.max(w.e,w.s+MINW)}}
-  W.forEach(w=>{w.s=r3(w.s);w.e=r3(w.e)});
-  scenes.forEach(({l,ws,lead,tail})=>{if(ws.length){l.start=r3(Math.max(0,ws[0].s-lead));l.end=r3(ws.at(-1).e+tail)}});
-  D.lines.sort((a,b)=>a.start-b.start);
-  scenes.sort((a,b)=>a.l.start-b.l.start).forEach(({l,ws},i,all)=>{const n=all[i+1];if(n&&ws.length&&n.ws.length&&l.end>n.l.start){const cut=n.ws[0].s;n.l.start=r3(Math.min(cut,Math.max(n.l.start,ws.at(-1).e)));l.end=n.l.start}})}
-async function fitAI(){
-  if(!D.words.length||!audioFile)return toast('Load the SRT and the MP3 first');
-  const btn=$('ai'),file=audioFile,texts=()=>JSON.stringify(D.words.map(w=>w.text)),sent=texts(),words=D.words.map(w=>w.text.trim());
-  btn.disabled=true;btn.textContent='Fitting…';$('busy').hidden=false;
-  try{const body=new FormData();body.append('file',file.size>MAXUP?await shrink(file):file);body.append('text',words.join(' ').split(/\s+/).join(' '));
-    const res=await fetch('/api/align',{method:'POST',body});
-    const j=await res.json().catch(()=>null);
-    if(res.status===401)throw Error('Your sign-in expired. Reload the page and sign in again.');
-    if(!res.ok||!j)throw Error(j&&j.error||'Server error '+res.status);
-    if(file!==audioFile||sent!==texts())throw Error('The song or lyrics changed while fitting, nothing was changed');
-    const times=matchTimes(words,j.words);
-    const kept=D.words.filter(w=>w.pin).length;
-    snap();applyTimes(times);sel=null;selW.clear();build();
-    toast(kept?`Fitted. ${kept} hand-edited words kept (Undo to revert)`:'Fitted. Undo to revert')}
-  catch(e){alert('Fit with AI failed: '+e.message)}
-  finally{btn.disabled=false;btn.textContent='Fit with AI';$('busy').hidden=true}}
-$('ai').onclick=fitAI;
-
-/* ---------- video code preview ---------- */
-// Claude's Remotion file runs in a sandboxed iframe (no cookies, no access to this page) laid over the background.
-// The app's audio is the only clock: every screen refresh the iframe is told which moment to draw.
-const VDOC=`<!doctype html><meta charset=utf-8>
-<style>:root{color-scheme:dark}html,body,#r{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}</style>
-<script type=importmap>{"imports":{
-"react":"https://esm.sh/react@18.3.1",
-"react/jsx-runtime":"https://esm.sh/react@18.3.1/jsx-runtime",
-"react-dom":"https://esm.sh/react-dom@18.3.1?external=react",
-"react-dom/client":"https://esm.sh/react-dom@18.3.1/client?external=react",
-"remotion":"https://esm.sh/remotion@4.0.547?external=react,react-dom",
-"remotion/no-react":"https://esm.sh/remotion@4.0.547/no-react?external=react,react-dom",
-"remotion/version":"https://esm.sh/remotion@4.0.547/version?external=react,react-dom",
-"@remotion/player":"https://esm.sh/@remotion/player@4.0.547?external=react,react-dom,remotion",
-"sucrase":"https://esm.sh/sucrase@3.35.1"}}<\/script>
-<div id=r></div>
-<script type=module>
-const fail=m=>parent.postMessage({error:String(m&&m.message||m)},'*');
-addEventListener('error',e=>fail(e.message));addEventListener('unhandledrejection',e=>fail(e.reason));
-let React,jsx,remotion,Player,createRoot,transform;
-try{[React,jsx,remotion,{Player},{createRoot},{transform}]=await Promise.all([import('react'),import('react/jsx-runtime'),import('remotion'),import('@remotion/player'),import('react-dom/client'),import('sucrase')])}
-catch(e){fail('Could not load the preview libraries. Check your internet connection. '+e.message);throw e}
-let ex,C,root,player,frames=1;
-function draw(lyrics){
-  const d=ex.durationInFrames,last=Math.max(0,...lyrics.lines.flatMap(l=>l.words.map(w=>w.end)));
-  frames=Math.max(1,Math.ceil((typeof d==='function'?d(lyrics):d)||(last+3)*30));
-  root.render(React.createElement(Player,{ref:p=>{player=p},component:C,inputProps:{lyrics},durationInFrames:frames,fps:30,
-    compositionWidth:1920,compositionHeight:1080,style:{width:'100%',height:'100%'},clickToPlay:false,doubleClickToFullscreen:false,
-    spaceKeyToPlayOrPause:false,errorFallback:({error})=>{fail(error);return null}}));
-}
-addEventListener('message',e=>{if(e.source!==parent)return;const m=e.data;try{
-  if(m.code!=null){
-    const js=transform(m.code,{transforms:['typescript','jsx','imports'],jsxRuntime:'automatic',production:true}).code;
-    const mods={react:React,'react/jsx-runtime':jsx,remotion};ex={};
-    new Function('require','exports',js)(n=>{if(!mods[n])throw Error('This file imports "'+n+'". Only react and remotion are supported.');return mods[n]},ex);
-    const named=Object.keys(ex).filter(k=>/^[A-Z]/.test(k)&&(typeof ex[k]==='function'||ex[k]&&ex[k].$$typeof));
-    C=ex.default||(named.length===1&&ex[named[0]]);
-    if(!C)throw Error('No main component found. The file needs "export default" on its main component.');
-    root=createRoot(document.getElementById('r'));draw(m.lyrics);parent.postMessage({ok:true},'*');
-  }else if(m.lyrics){if(root)draw(m.lyrics)}
-  else if(player)player.seekTo(Math.min(frames-1,Math.floor(m.t*30)));
-}catch(err){fail(err)}});
-parent.postMessage({ready:true},'*');
-<\/script>`;
-let vf=null,vname='',vcode='',vlive=false,vsent='',vchk=0;
-const vpost=m=>vf.contentWindow.postMessage(m,'*');
-const vError=m=>{$('verrT').textContent=m;$('verr').hidden=!m};
-const copy=(t,done)=>navigator.clipboard.writeText(t).then(()=>toast(done),()=>prompt('Copy this text:',t));
-function vRemove(){if(vf)vf.remove();vf=null;vlive=false;vError('');$('stage').hidden=false;$('vx').disabled=true;$('notes').hidden=true;$('lbV').classList.remove('ok')}
-async function loadVideo(f){const code=await f.text();vRemove();vcode=code;vname=f.name;$('notes').hidden=false;
-  vf=document.createElement('iframe');vf.setAttribute('sandbox','allow-scripts');vf.tabIndex=-1;vf.title='Video preview';vf.srcdoc=VDOC;
-  $('msg').before(vf);$('stage').hidden=true;$('vx').disabled=false;$('lbV').classList.add('ok');toast('Loading the video…')}
-addEventListener('message',e=>{if(!vf||e.source!==vf.contentWindow)return;const m=e.data;
-  if(m.ready){vsent=JSON.stringify(toJson());vpost({code:vcode,lyrics:JSON.parse(vsent)})}
-  else if(m.ok){vlive=true;toast('Video loaded')}
-  else if(m.error)vError(m.error)});
-// Timing edits reach the video within a tenth of a second.
-function vSync(t){if(!vlive)return;const now=performance.now();
-  if(now-vchk>100){vchk=now;const s=JSON.stringify(toJson());if(s!==vsent){vsent=s;vpost({lyrics:JSON.parse(s)})}}
-  vpost({t})}
-// the input is cleared so a corrected file with the same name can be uploaded again
-$('fV').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadVideo(f)};
-$('vx').onclick=vRemove;
-$('verrC').onclick=()=>copy($('verrT').textContent,'Error copied');
-
-/* ---------- comments ---------- */
-// Notes about the video, each tied to a moment of the song. Kept per song in this browser.
-let notes=[];
-const noteKey=()=>'lyricsync-notes:'+name;
-function loadNotes(){try{notes=JSON.parse(localStorage.getItem(noteKey()))||[]}catch(e){notes=[]}drawNotes()}
-function keepNotes(){try{localStorage.setItem(noteKey(),JSON.stringify(notes))}catch(e){toast('Could not store the comment, download the JSON')}drawNotes()}
-function drawNotes(){$('nList').innerHTML=notes.map((n,i)=>`<li><button data-go="${i}" title="Jump to this moment">${fmt(n.time)}</button><small>${esc(n.lyric)}</small><button data-del="${i}" title="Delete comment" aria-label="Delete comment">×</button><p>${esc(n.comment)}</p></li>`).join('')||'<li class="empty">No comments yet. Stop the song where you want a change and write it below.</li>'}
-function addNote(){const comment=$('nText').value.trim();if(!comment)return toast('Write a comment first');
-  const time=r3(au.currentTime||0),lyric=D.words.filter(w=>w.s<=time).slice(-3).map(w=>w.text).join(' ');
-  const n={time,lyric,comment};notes.push(n);notes.sort((a,b)=>a.time-b.time);$('nText').value='';keepNotes();
-  $('nList').children[notes.indexOf(n)].scrollIntoView({block:'nearest'})}
-$('nAdd').onclick=addNote;
-$('nText').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();addNote()}};
-// the song stops as soon as you type, so the comment stays at the moment you meant
-$('nText').oninput=()=>au.paused||au.pause();
-$('nList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.go){au.currentTime=notes[b.dataset.go].time;tl.scrollLeft=X(au.currentTime)-tl.clientWidth*.2}
-  else if(confirm('Delete this comment?')){notes.splice(+b.dataset.del,1);keepNotes()}};
-$('nSave').onclick=()=>{if(!notes.length)return toast('No comments yet');
-  download((name||'lyrics')+'.comments.json',JSON.stringify({song:name,videoFile:vname,fps:FPS,comments:notes.map(n=>({time:n.time,timecode:fmt(n.time),frame:Math.floor(n.time*FPS),lyric:n.lyric,comment:n.comment}))},null,1),'application/json')};
-
 /* ---------- menus ---------- */
 const menus=[...document.querySelectorAll('.menu')];
 const closeMenus=keep=>menus.forEach(m=>{if(m!==keep)m.open=false});
@@ -619,16 +425,16 @@ $('sS').onclick=()=>saveFile((name||'lyrics')+'.synced.srt',toSrt(),'text/plain'
 
 /* ---------- loop ---------- */
 let litIdx=-1;
-(function loop(){const rt=rec.time(),t=rt??(au.currentTime||0);$('clock').textContent=fmt(t)+(dur?' / '+fmt(dur):'');$('ph').style.left=X(t)+'px';if(kara()){drawKara(D.words,lineOf,t);$('kSeek').max=dur||total();if(document.activeElement!==$('kSeek'))$('kSeek').value=t;$('play').textContent=rec.busy()?'Stop':au.paused?'Play':'Pause'}else vf?vSync(t):drawStage(t);bgSync(t);if(vf)$('nAdd').textContent='Add comment at '+fmt(t);
+(function loop(){const rt=rec.time(),t=rt??(au.currentTime||0);$('clock').textContent=fmt(t)+(dur?' / '+fmt(dur):'');$('ph').style.left=X(t)+'px';if(kara()){drawKara(D.words,lineOf,t);$('kSeek').max=dur||total();if(document.activeElement!==$('kSeek'))$('kSeek').value=t;$('play').textContent=rec.busy()?'Stop':au.paused?'Play':'Pause'}else drawStage(t);
   let li=-1;for(let i=0;i<D.words.length;i++){if(t>=D.words[i].s&&t<D.words[i].e){li=i;break}}
   if(li!==litIdx){document.querySelectorAll('.clip.lit').forEach(n=>n.classList.remove('lit'));const n=document.querySelector(`.clip.w[data-i="${li}"]`);n&&n.classList.add('lit');litIdx=li}
   if(!au.paused&&!drag){const x=X(t)-tl.scrollLeft;if(x>tl.clientWidth*.8||x<0)tl.scrollLeft=X(t)-tl.clientWidth*.2}
   requestAnimationFrame(loop)})();
-build();loadNotes();
+build();
 /* ---------- shared session ---------- */
 // the producer keeps edits that haven't been sent yet, as long as the words are the same
 function setData(data,title,keep){name=title;let sv=null;try{if(keep)sv=JSON.parse(localStorage.getItem('lyricsync4:'+name))}catch(e){}
-  D=sv&&sv.words&&sameText(sv.words,data.words)?sv:data;undo=[];sel=null;selW.clear();$('lbT').classList.add('ok');ready();build();loadNotes()}
+  D=sv&&sv.words&&sameText(sv.words,data.words)?sv:data;undo=[];sel=null;selW.clear();$('lbT').classList.add('ok');ready();build()}
 session=sharedSession({au,rec,toast,kara,setKara,setData,loadAudio,data:()=>D,name:()=>name,file:()=>audioFile,download,clock:t=>fmt(t).replace(/\.\d+$/,'')});
 }
 </script>

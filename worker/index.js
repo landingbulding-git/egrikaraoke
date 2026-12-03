@@ -1,5 +1,5 @@
-// EgriKaraoke on Cloudflare: sign-in, sessions (one Durable Object each, files in R2) and "Fit with AI".
-// Secrets: APP_PASSWORD (the producer's password) and ELEVENLABS_API_KEY.
+// EgriKaraoke on Cloudflare: sign-in, sessions (one Durable Object each, files in R2).
+// Secret: APP_PASSWORD (the producer's password).
 import { DurableObject } from 'cloudflare:workers';
 
 const MAXFILE = 95e6; // Cloudflare refuses requests over 100 MB on the free plan
@@ -71,7 +71,6 @@ export default {
       await forward(env, id, '/create', new Request(url, { method: 'POST' }), true, key);
       return Response.json({ id, key });
     }
-    if (path === '/api/align') return producer ? align(request, env) : fail(401, 'Not signed in');
     if (path.startsWith('/api/')) return fail(404, 'Not found');
 
     if (producer) return env.ASSETS.fetch(request);
@@ -185,22 +184,4 @@ export class Session extends DurableObject {
   }
   webSocketClose(ws) { this.peers(ws); }
   webSocketError(ws) { this.peers(ws); }
-}
-
-// "Fit with AI": forwards the audio and lyrics to ElevenLabs forced alignment.
-async function align(request, env) {
-  if (request.method !== 'POST') return fail(405, 'Use POST');
-  const key = env.ELEVENLABS_API_KEY;
-  if (!key) return fail(500, 'ELEVENLABS_API_KEY is not set in Cloudflare');
-  let form;
-  try { form = await request.formData(); } catch { return fail(400, 'Could not read the upload'); }
-  const file = form.get('file'), text = form.get('text');
-  if (!file || typeof file === 'string' || !text) return fail(400, 'Audio file and text are required');
-  const body = new FormData();
-  body.append('file', file, file.name || 'audio.mp3');
-  body.append('text', text);
-  const res = await fetch('https://api.elevenlabs.io/v1/forced-alignment', { method: 'POST', headers: { 'xi-api-key': key }, body });
-  if (!res.ok) return fail(502, `ElevenLabs error ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const { words } = await res.json();
-  return Response.json({ words: words.map(({ text, start, end }) => ({ text, start, end })) });
 }

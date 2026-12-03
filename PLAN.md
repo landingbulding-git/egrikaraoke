@@ -18,17 +18,18 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 **Decided:** host on Cloudflare (Worker + Durable Objects + R2), in the **EgriProd Cloudflare account** (ID starts `e5d566ad`), not the `gmail` account (ID starts `074bfd6f`). Run `wrangler whoami` before creating or deploying anything. The free R2 allowance is shared with the EgriProd review portal's `egriprod-review` bucket; this app gets its own bucket, `egrikaraoke`.
 
 **Built:**
-- `worker/index.js`: producer password sign-in, singer invite link (`/join?s=ID&k=KEY`), one Durable Object per session, files in R2, WebSocket relay with ping for a shared clock, "Fit with AI" at `/api/align`.
+- `worker/index.js`: producer password sign-in, singer invite link (`/join?s=ID&k=KEY`), one Durable Object per session, files in R2, WebSocket relay with ping for a shared clock.
 - `public/session.js`: Session menu, Join button, shared play/pause/seek on the server clock, remote recording, take upload with retry, shared takes (play for both, download, delete), session deletion.
 
 **Tested locally on 2026-12-03** (`wrangler dev`, two tabs, generated beat, fake microphone): sign-in and invite link, the whole API, play within about 20 ms between tabs, seek, remote record start and stop, upload and retry after failures, playing and deleting a shared take, resending lyrics, deleting the session.
 
-**Not tested:** a real microphone and headphones, two computers on different networks, "Fit with AI" (needs the real ElevenLabs key).
+**Not tested:** a real microphone and headphones, two computers on different networks.
 
 **Left to do:**
 - Deployed on 2026-12-03 to https://egrikaraoke.egrikaraoke.workers.dev. Still to do: a full rehearsal on two computers.
-- "Fit with AI" sends songs up to 40 MB unchanged; not yet tried on the live site with a large file.
 - There is no list of sessions: the producer needs the `/?s=ID` address to reopen or delete one.
+
+**Removed on 2026-12-03:** "Fit with AI" (lyrics arrive already timed), background image/video upload, TSX video code preview and its comments panel.
 
 **API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
 
@@ -49,10 +50,6 @@ npx wrangler secret put APP_PASSWORD
 ```
 
 ```bash
-npx wrangler secret put ELEVENLABS_API_KEY
-```
-
-```bash
 npx wrangler deploy
 ```
 
@@ -64,7 +61,7 @@ npx wrangler deploy
 |---|---|
 | Lyric import (SRT, JSON, documents) | Karaoke display |
 | MP3 loading, waveform, playback, speed | Microphone recording |
-| Word-level timing editor and "Fit with AI" | Sessions: everything lived in one browser (`localStorage`) |
+| Word-level timing editor | Sessions: everything lived in one browser (`localStorage`) |
 | Password gate | File storage, live sync, singer invites |
 
 ## Phase 1: Karaoke view
@@ -97,7 +94,7 @@ npx wrangler deploy
 - Recording always happens on the singer's computer. The producer's record button starts it remotely, after the singer has allowed the microphone.
 - Finished takes upload automatically so the producer can hear them. The singer's copy is kept until the upload succeeds.
 
-**Access:** today one password opens everything, including the paid "Fit with AI". The singer's link should open only their own session.
+**Access:** the password opens everything. The singer's link opens only their own session.
 
 **Done when:** two computers on different networks can run a full rehearsal and recording.
 
