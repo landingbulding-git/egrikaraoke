@@ -457,8 +457,9 @@ addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summar
   else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-1:1)*(e.shiftKey?.1:1))}});
 
 /* ---------- fit with AI ---------- */
-// Vercel rejects requests over 4.5 MB, so bigger files are re-encoded to a mono 64 kbps MP3 first.
-const MAXUP=4.2e6;
+// Songs go up as they are. Only huge files (long WAVs) are re-encoded to a mono 64 kbps MP3 first,
+// because the worker has to hold the whole upload in its limited memory.
+const MAXUP=40e6;
 async function shrink(f){
   if(!window.lamejs)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';sc.onload=ok;sc.onerror=()=>no(Error('Could not load the MP3 compressor'));document.head.appendChild(sc)});
   const R=22050,ac=new AudioContext(),buf=await ac.decodeAudioData(await f.arrayBuffer());ac.close();

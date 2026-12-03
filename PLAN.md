@@ -8,7 +8,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 |---|---|
 | 1. Karaoke view | Built and on `main`. Not yet tried with a real song |
 | 2. Recording | Built and on `main`. Tested with a fake microphone only; timing on real hardware is unverified |
-| 3. Shared session | Built and tested locally in two browser tabs with a fake microphone. **Not deployed.** See "Continue here" |
+| 3. Shared session | Built, tested locally in two browser tabs with a fake microphone, and deployed. See "Continue here" |
 | 4. Live talk | Not started |
 
 ## Continue here
@@ -26,8 +26,8 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 **Not tested:** a real microphone and headphones, two computers on different networks, "Fit with AI" (needs the real ElevenLabs key).
 
 **Left to do:**
-- Deploy to the EgriProd account, then run a full rehearsal on two computers.
-- "Fit with AI" still shrinks songs over 4.2 MB, an old Vercel limit.
+- Deployed on 2026-12-03 to https://egrikaraoke.egrikaraoke.workers.dev. Still to do: a full rehearsal on two computers.
+- "Fit with AI" sends songs up to 40 MB unchanged; not yet tried on the live site with a large file.
 - There is no list of sessions: the producer needs the `/?s=ID` address to reopen or delete one.
 
 **API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
