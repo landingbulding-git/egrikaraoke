@@ -73,6 +73,7 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 });`;
 
 // app: { file(), position(), pause(), seek(t), toast(msg), download(name,data,type), clock(t) }
+// and for shared sessions: remoteRecord(), recState(on,from,secondsUntilStart), changed(), session(), take(take), dropped(id)
 function recorder(el, app) {
   el.innerHTML = `<div class="n-head">Recording</div><div class="r-body">
     <button data-a="mic">Turn on microphone</button>
@@ -97,14 +98,17 @@ function recorder(el, app) {
   const setDelay = v => { delayIn.value = delay(v); store('karaoke-delay', delayIn.value); };
 
   function set(s, msg = '') {
+    const was = state;
     state = s; status.textContent = msg;
+    if ((was === 'rec') !== (s === 'rec')) app.recState?.(s === 'rec', from, s === 'rec' ? t0 - ctx.currentTime : 0);
     recBtn.textContent = s === 'idle' ? '● Record' : '■ Stop';
     el.querySelectorAll('[data-a=mic],[data-a=cal],.r-mic,.r-delay').forEach(n => n.disabled = s !== 'idle');
   }
 
   async function audio() {
     if (!ctx) {
-      ctx = new AudioContext({ latencyHint: 'interactive' });
+      // a fixed rate: some computers run at 192 kHz, which makes takes too big to upload
+      ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
       try { await ctx.audioWorklet.addModule(url); } catch (e) { ctx.close(); ctx = null; throw e; }
     }
@@ -136,12 +140,14 @@ function recorder(el, app) {
     micSel.replaceChildren(...mics.map((d, i) => new Option(d.label || 'Microphone ' + (i + 1), d.deviceId, false, d.deviceId === now.deviceId)));
     micSel.hidden = false; q('[data-a=mic]').hidden = true;
     if (now.deviceId) store('karaoke-mic', now.deviceId);
+    app.changed?.();
   }
   function micOff() {
     if (!stream) return;
     stream.getTracks().forEach(t => { t.onended = null; t.stop(); });
     src.disconnect(); tap.port.onmessage = null; tap.disconnect(); stream = null;
     micSel.hidden = true; q('[data-a=mic]').hidden = false;
+    app.changed?.();
   }
 
   const songKey = f => f ? f.name + ':' + f.size : '';
@@ -164,15 +170,16 @@ function recorder(el, app) {
   const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); };
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
-  async function record() {
-    if (!phones.checked) return app.toast('Put on wired headphones and tick the box first');
+  async function record(at) {
+    if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
     set('busy', 'Getting ready…');
     if (!stream) await micOn();
     const buffer = await loadBeat();
     if (state !== 'busy') return; // stopped while getting ready
     recSong = song;
     app.pause();
-    from = app.position() < buffer.duration - 1 ? app.position() : 0;
+    const wanted = at ?? app.position();
+    from = wanted < buffer.duration - 1 ? wanted : 0;
     t0 = frameAfter(COUNTIN + .1);
     capture = []; clipped = false;
     for (let i = COUNTIN; i > 0; i--) click(t0 - i, .25);
@@ -181,7 +188,7 @@ function recorder(el, app) {
   }
 
   function stop() {
-    if (state === 'busy') return set('idle');
+    if (state === 'busy') { silence(); return set('idle'); }
     if (state === 'play') { silence(); app.seek(from); return set('idle'); }
     if (state === 'cal') { silence(); capture = null; return set('idle', 'Measurement cancelled'); }
     if (state !== 'rec') return;
@@ -199,11 +206,12 @@ function recorder(el, app) {
     if (raw.length < ctx.sampleRate / 2) return set('idle', 'Nothing was recorded. Check the microphone.');
     // another beat may have been loaded while the tail was coming in
     const same = recSong === song, number = same ? takes.reduce((m, t) => Math.max(m, t.number), 0) + 1 : Date.now() % 100000;
-    const take = { id: Date.now(), song: recSong, number, from, rate: ctx.sampleRate, delay: delay(delayIn.value), clipped, raw };
+    const take = { id: Date.now(), song: recSong, number, from, rate: ctx.sampleRate, delay: delay(delayIn.value), clipped, raw, session: app.session?.() || undefined };
     if (same) { takes.push(take); draw(); }
     set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : 'Take saved');
     try { await tx('readwrite', s => s.put(take)); }
     catch (e) { status.textContent = 'The browser could not store this take. Download it before closing the page.'; }
+    app.take?.(take);
   }
 
   async function listen(take) {
@@ -218,6 +226,25 @@ function recorder(el, app) {
     play(buffer, t0, from);
     n.onended = () => stop();
     set('play', 'Playing take ' + take.number);
+  }
+
+  // a take from the shared session: its file starts where the beat starts. due(): seconds until both computers begin
+  let asked = 0;
+  async function listenShared(fetchData, start, due) {
+    if (state === 'play' || state === 'busy') stop();
+    if (state !== 'idle') return app.toast('Stop first');
+    const mine = ++asked;
+    set('busy', 'Loading…');
+    const buffer = await loadBeat();
+    const voice = await ctx.decodeAudioData(await fetchData());
+    if (state !== 'busy' || mine !== asked) return;
+    app.pause();
+    const wait = due();
+    from = start + Math.max(0, .1 - wait); t0 = frameAfter(Math.max(.1, wait));
+    if (from >= voice.duration) return set('idle');
+    play(voice, t0, from).onended = () => stop();
+    play(buffer, t0, from);
+    set('play', 'Playing a shared take');
   }
 
   async function calibrate() {
@@ -271,7 +298,10 @@ function recorder(el, app) {
     if (!b) return;
     if (e.detail) b.blur(); // so Space keeps controlling the song
     const a = b.dataset.a, li = b.closest('li'), take = li && takes.find(t => t.id === +li.dataset.id);
-    if (a === 'rec') return state === 'idle' ? run(record) : stop();
+    if (a === 'rec') {
+      if (app.remoteRecord?.()) return;
+      return state === 'idle' ? run(() => record()) : stop();
+    }
     if (a === 'play' && state === 'play') return stop();
     if (state !== 'idle') return app.toast('Stop first');
     if (a === 'mic') run(async () => { await micOn(); set('idle', 'Microphone is on'); });
@@ -280,7 +310,7 @@ function recorder(el, app) {
     else if (a === 'wav') app.download(`${take.song.replace(/\.[^.:]*:\d+$|:\d+$/, '')}.take${take.number}.wav`,
       encodeWav(alignTake(take.raw, take.rate, take.from, take.delay), take.rate), 'audio/wav');
     else if (a === 'del' && confirm(`Delete take ${take.number}? This can't be undone.`)) {
-      takes = takes.filter(t => t !== take); draw();
+      takes = takes.filter(t => t !== take); draw(); app.dropped?.(take.id);
       tx('readwrite', s => s.delete(take.id)).catch(() => app.toast('Could not delete the stored copy'));
     }
   });
@@ -291,8 +321,11 @@ function recorder(el, app) {
     else if (li) {
       const take = takes.find(t => t.id === +li.dataset.id);
       take.delay = delay(e.target.value); e.target.value = take.delay; setDelay(take.delay);
+      take.sent = false;
       tx('readwrite', s => s.put(take)).catch(() => app.toast('Could not store the new delay'));
+      app.take?.(take);
     }
+    else if (e.target === phones) app.changed?.();
     e.target.blur();
   });
   addEventListener('beforeunload', e => { if (state === 'rec' || state === 'saving') e.preventDefault(); });
@@ -310,8 +343,28 @@ function recorder(el, app) {
   })();
 
   return {
-    open, stop,
+    open, stop, listenShared: (...a) => listenShared(...a).catch(fail),
     busy: () => state !== 'idle',
+    recording: () => state === 'rec',
+    ready: () => !!stream && phones.checked,
+    unlock: () => { audio().catch(() => {}); },
+    // returns the reason when recording couldn't start
+    record: async at => {
+      if (state === 'play') stop();
+      if (state !== 'idle') return 'Still busy, try again in a moment';
+      try { await record(at); return null; } catch (e) { fail(e); return status.textContent; }
+    },
+    // the singer is recording, as seen from the producer's computer
+    remote: on => { if (state === 'idle') recBtn.textContent = on ? '■ Stop' : '● Record'; },
+    // the file to upload or download: it starts where the beat starts
+    wav: t => { const samples = alignTake(t.raw, t.rate, t.from, t.delay); return { data: encodeWav(samples, t.rate), from: t.from, length: Math.max(0, samples.length / t.rate - t.from) }; },
+    pending: async id => (await tx('readonly', s => s.getAll())).filter(t => t.session === id && !t.sent),
+    // marks the stored copy without bringing back one that was deleted meanwhile
+    sent: id => {
+      const mine = takes.find(t => t.id === id);
+      if (mine) mine.sent = true;
+      return tx('readwrite', s => { const r = s.get(id); r.onsuccess = () => { if (r.result) s.put({ ...r.result, sent: true }); }; return r; }).catch(() => {});
+    },
     // the song position the singer is hearing while recording or playing a take, otherwise null
     time: () => state === 'rec' || state === 'play' ? from + ctx.currentTime - (ctx.outputLatency || 0) - t0 : null,
   };

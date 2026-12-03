@@ -8,7 +8,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 |---|---|
 | 1. Karaoke view | Built and on `main`. Not yet tried with a real song |
 | 2. Recording | Built and on `main`. Tested with a fake microphone only; timing on real hardware is unverified |
-| 3. Shared session | **In progress** on `main`. See "Continue here" |
+| 3. Shared session | Built and tested locally in two browser tabs with a fake microphone. **Not deployed.** See "Continue here" |
 | 4. Live talk | Not started |
 
 ## Continue here
@@ -17,20 +17,18 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Decided:** host on Cloudflare (Worker + Durable Objects + R2), in the **EgriProd Cloudflare account** (ID starts `e5d566ad`), not the `gmail` account (ID starts `074bfd6f`). Run `wrangler whoami` before creating or deploying anything. The free R2 allowance is shared with the EgriProd review portal's `egriprod-review` bucket; this app gets its own bucket, `egrikaraoke`.
 
-**Written, only syntax-checked (never run):**
-- App files moved to `public/`.
-- `worker/index.js`: producer password sign-in, singer invite link (`/join?s=ID&k=KEY`), one Durable Object per session, beat/lyrics/takes stored in R2, WebSocket relay with ping for a shared clock, "Fit with AI" ported to `/api/align`.
-- `wrangler.jsonc`, `.dev.vars.example`. `middleware.js`, `api/align.mjs` and `.env.example` removed.
+**Built:**
+- `worker/index.js`: producer password sign-in, singer invite link (`/join?s=ID&k=KEY`), one Durable Object per session, files in R2, WebSocket relay with ping for a shared clock, "Fit with AI" at `/api/align`.
+- `public/session.js`: Session menu, Join button, shared play/pause/seek on the server clock, remote recording, take upload with retry, shared takes (play for both, download, delete), session deletion.
 
-**Left to build:**
-- `public/session.js` (and load it from `index.html`):
-  - Producer creates a session, uploads the beat and lyrics, copies the invite link. Reopening `/?s=ID` loads the session.
-  - Singer sees karaoke mode only (no editing, no file loading, speed fixed at 1x) and presses a "Join" button first, so the browser allows audio.
-  - Clock sync from `ping`/`pong`; play, pause and seek are scheduled at a shared time on both computers.
-  - Messages the worker relays: `play`, `pause`, `seek`, `record`, `stop`, `rec`, `listen`, `note`, `hello`. It sends `peers`, `takes`, `reload`.
-- `public/record.js` changes: record from a given position, report recording start and stop, let the producer's button record on the singer's computer (only once the singer's mic is on and the headphones box is ticked), upload each take as an aligned WAV, retry until it succeeds, and list and play shared takes.
-- Producer can delete a session or shared take to free space.
-- Test locally, then deploy.
+**Tested locally on 2026-12-03** (`wrangler dev`, two tabs, generated beat, fake microphone): sign-in and invite link, the whole API, play within about 20 ms between tabs, seek, remote record start and stop, upload and retry after failures, playing and deleting a shared take, resending lyrics, deleting the session.
+
+**Not tested:** a real microphone and headphones, two computers on different networks, "Fit with AI" (needs the real ElevenLabs key).
+
+**Left to do:**
+- Deploy to the EgriProd account, then run a full rehearsal on two computers.
+- "Fit with AI" still shrinks songs over 4.2 MB, an old Vercel limit.
+- There is no list of sessions: the producer needs the `/?s=ID` address to reopen or delete one.
 
 **API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
 
@@ -40,7 +38,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 npx wrangler dev
 ```
 
-**Deploy (after testing):**
+**Deploy:**
 
 ```bash
 npx wrangler r2 bucket create egrikaraoke
@@ -124,7 +122,7 @@ A 4-minute take is about 35 MB. Uploads go through the worker, which caps files 
 
 ## Code structure
 
-The app is in `public/`: `index.html` (editor), `karaoke.js`, `record.js`, and next `session.js`. The server is `worker/index.js`. Don't rewrite the editor.
+The app is in `public/`: `index.html` (editor), `karaoke.js`, `record.js` and `session.js`. The server is `worker/index.js`. Don't rewrite the editor.
 
 ## Assumptions to confirm
 

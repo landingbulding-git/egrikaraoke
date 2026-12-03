@@ -100,6 +100,14 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 .karaoke :is(#stage,#verr,#notes,#tl,#selInfo,.edit-only,.mon iframe,.menu:nth-of-type(2)){display:none}
 .karaoke #kSeek{display:block;flex:1;min-width:160px;accent-color:var(--wordb)}
 .karaoke .tl-head .sp{display:none}
+#sStat{margin-left:10px;font-size:13px;color:var(--mut)}
+#sGate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:var(--bg);text-align:center}
+#sGate div{display:grid;gap:12px;justify-items:center;padding:20px}#sGate button{min-width:140px;justify-content:center}
+.s-up{margin:0;padding:0 10px;color:var(--sceneb)}
+.is-singer :is(.menu,#bKara,#rate){display:none}
+.is-producer #rec :is([data-a=mic],[data-a=cal],.r-mic,.r-meter,.r-body label,.r-body small){display:none}
+.is-producer #rec .r-body+.r-takes{display:none}
+#rec>*{flex-shrink:0}
 </style>
 </head>
 <body>
@@ -117,6 +125,13 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
     <button id="ai" title="Time every word automatically from the MP3">Fit with AI</button>
   </div></details>
   <span id="busy" role="status" hidden>Fitting with AI…</span>
+  <details class="menu" id="sMenu"><summary>Session</summary><div class="drop">
+    <button data-s="new">Create session from this song</button>
+    <button data-s="link" hidden>Copy the singer's invite link</button>
+    <button data-s="send" hidden>Send beat and lyrics again</button>
+    <button data-s="del" hidden>Delete session</button>
+  </div></details>
+  <span id="sStat" role="status"></span>
   <button id="bKara" aria-pressed="false">Karaoke</button>
 </nav>
 <div class="mid"><div class="mon-wrap"><div class="mon" id="mon"><img id="bgimg" alt="" hidden><video id="bgvid" muted playsinline preload="auto" hidden></video><div id="stage"></div><div class="msg" id="msg">Load the lyrics (SRT or TXT) and the MP3 (or drop them here).</div><div id="kara"></div><div id="verr" hidden><span id="verrT"></span><button id="verrC">Copy error</button></div></div></div>
@@ -145,6 +160,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 <audio id="au" preload="auto"></audio>
 <script src="karaoke.js"></script>
 <script src="record.js"></script>
+<script src="session.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -301,7 +317,7 @@ function bgSync(t){const d=bgv.duration;if(bgv.hidden||!d)return;const want=isFi
   if(au.paused){if(!bgv.paused)bgv.pause()}else if(bgv.paused)bgv.play().catch(()=>{})}
 $('fB').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadBg(f)};
 document.addEventListener('dragover',e=>e.preventDefault());
-document.addEventListener('drop',e=>{e.preventDefault();for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(/\.(tsx|jsx|ts|js)$/i.test(f.name))loadVideo(f);else if(f.type.startsWith('image/')||f.type.startsWith('video/')||VIDEO.test(f.name))loadBg(f);else loadAudio(f)}});
+document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())return;for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(/\.(tsx|jsx|ts|js)$/i.test(f.name))loadVideo(f);else if(f.type.startsWith('image/')||f.type.startsWith('video/')||VIDEO.test(f.name))loadBg(f);else loadAudio(f)}});
 
 /* ---------- timeline ---------- */
 const X=t=>t*pps;
@@ -405,22 +421,24 @@ function info(){const el=$('selInfo');if(selW.size>1){el.innerHTML=`<b>${selW.si
 
 /* ---------- karaoke mode ---------- */
 const drawKara=karaokeView($('kara')),kara=()=>document.body.classList.contains('karaoke');
-function setKara(on){if(!on){rec.stop();$('play').textContent=au.paused?'Play':'Pause'}document.body.classList.toggle('karaoke',on);$('bKara').setAttribute('aria-pressed',on);$('bKara').blur();if(!on)drawWave()}
+function setKara(on){if(!on&&session?.singer())return;if(!on){rec.stop();$('play').textContent=au.paused?'Play':'Pause'}document.body.classList.toggle('karaoke',on);$('bKara').setAttribute('aria-pressed',on);$('bKara').blur();if(!on)drawWave()}
 $('bKara').onclick=()=>setKara(!kara());
+let session=null;
 $('kSeek').oninput=e=>{if(!rec.busy())au.currentTime=+e.target.value};
-const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),clock:t=>fmt(t).replace(/\.\d+$/,'')});
+const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),clock:t=>fmt(t).replace(/\.\d+$/,''),
+  remoteRecord:()=>session?.remoteRecord(),recState:(...a)=>session?.recState(...a),changed:()=>session?.changed(),session:()=>session?.id(),take:t=>session?.take(t),dropped:i=>session?.dropped(i)});
 // focus is dropped after seeking so Space keeps playing the song
-$('kSeek').onchange=e=>e.target.blur();
+$('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 
 /* ---------- transport + keys ---------- */
-const playPause=()=>{if(rec.busy())return rec.stop();if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
+const playPause=()=>{if(session?.playPause())return;if(rec.busy())return rec.stop();if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
 $('play').onclick=playPause;au.onplay=au.onpause=()=>$('play').textContent=au.paused?'Play':'Pause';
 $('rate').onchange=e=>au.playbackRate=+e.target.value;
 const doUndo=()=>{const u=undo.pop();if(!u)return toast('Nothing to undo');D=JSON.parse(u);sel=null;selW.clear();build()};$('undo').onclick=doUndo;
 addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summary'))return;const k=e.key;
   if(k===' '){e.preventDefault();playPause()}
   // the timeline is hidden in karaoke mode, so no key may edit it
-  else if(kara()){if(k==='Escape')rec.busy()?rec.stop():setKara(false);else if(!rec.busy()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5))}}
+  else if(kara()){if(k==='Escape')rec.busy()?rec.stop():setKara(false);else if(!rec.busy()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5));session?.seek()}}
   else if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='z'){e.preventDefault();doUndo()}
   else if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='g'){e.preventDefault();e.shiftKey?ungroup():group()}
   else if(sel&&sel.t==='l'&&(k==='Delete'||k==='Backspace')){e.preventDefault();ungroup()}
@@ -606,6 +624,11 @@ let litIdx=-1;
   if(!au.paused&&!drag){const x=X(t)-tl.scrollLeft;if(x>tl.clientWidth*.8||x<0)tl.scrollLeft=X(t)-tl.clientWidth*.2}
   requestAnimationFrame(loop)})();
 build();loadNotes();
+/* ---------- shared session ---------- */
+// the producer keeps edits that haven't been sent yet, as long as the words are the same
+function setData(data,title,keep){name=title;let sv=null;try{if(keep)sv=JSON.parse(localStorage.getItem('lyricsync4:'+name))}catch(e){}
+  D=sv&&sv.words&&sameText(sv.words,data.words)?sv:data;undo=[];sel=null;selW.clear();$('lbT').classList.add('ok');ready();build();loadNotes()}
+session=sharedSession({au,rec,toast,kara,setKara,setData,loadAudio,data:()=>D,name:()=>name,file:()=>audioFile,download,clock:t=>fmt(t).replace(/\.\d+$/,'')});
 }
 </script>
 </body>
