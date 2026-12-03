@@ -38,7 +38,8 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 #topRight{grid-column:3;justify-self:end;display:flex;align-items:center;gap:14px}
 #call{display:flex;align-items:center;gap:6px}
 #callNote{color:var(--mut);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#talk[aria-pressed=true]{background:#58d6a6;color:#05251a}#hearOther[aria-pressed=false]{color:var(--mut)}
+.brand{color:#ffd93d;font-size:15px;font-weight:700;letter-spacing:.09em;flex-shrink:0}
+#hearOther[aria-pressed=false]{color:var(--mut)}
 @media(max-width:1100px){#callNote{display:none}}
 @media(max-width:600px){#call .pill{padding:0 8px;font-size:11px}}
 #sStat{display:flex;align-items:center;gap:10px;font-size:12.5px;white-space:nowrap;overflow:hidden}
@@ -62,9 +63,10 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 #mini .k-now{font-size:17px;font-weight:500}#mini .k-next{font-size:13px;opacity:.5}
 
 /* rail, cards and shortcuts */
-.rail{position:absolute;right:18px;top:18px;z-index:3;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:26px;background:var(--card);backdrop-filter:blur(18px)}
+.rail{position:absolute;right:18px;top:12px;z-index:3;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:26px;background:var(--card);backdrop-filter:blur(18px)}
 .rail button{display:grid;place-items:center;width:36px;height:36px;border-radius:50%}
 .rail button:hover,.rail button.on{background:#ffffff1c}
+#railMic,#railSingerMic{color:#58d6a6}.rail .slash{display:none}.rail button[aria-pressed=false]{color:#ff8078;background:#ff807824}.rail button[aria-pressed=false] .slash{display:inline}
 #keys{position:absolute;right:72px;top:18px;z-index:4;display:grid;grid-template-columns:auto auto;gap:6px 18px;max-height:calc(100% - 36px);overflow:auto;padding:14px 16px;border-radius:14px;background:#1b1c1ff2;font-size:12px}
 #keys b{font:400 12px "DM Mono",monospace;color:var(--sung)}
 #cards{position:absolute;left:12px;right:12px;bottom:12px;top:12px;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;grid-template-rows:minmax(0,1fr);pointer-events:none}
@@ -208,7 +210,7 @@ body:not(.is-producer) .in-session-only{display:none}
 </head>
 <body>
 <header id="top">
-  <div class="d-home"><a id="toDash" class="producer-side" href="/" title="Vissza a munkamenetekhez"><svg viewBox="0 0 24 24"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/></svg></a><h1 id="songName">EgriKaraoke</h1></div>
+  <div class="d-home"><b class="brand">EGRIPROD</b><a id="toDash" class="producer-side" href="/" title="Vissza a munkamenetekhez"><svg viewBox="0 0 24 24"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/></svg></a><h1 id="songName">EgriKaraoke</h1></div>
   <nav class="tabs">
     <details class="menu" id="sMenu"><summary>Beállítás</summary><div class="drop">
       <label class="item" id="lbT">Dalszöveg feltöltése (időzített SRT / JSON)<input id="fT" type="file" accept=".srt,.json"></label>
@@ -225,7 +227,7 @@ body:not(.is-producer) .in-session-only{display:none}
     </div></details>
   </nav>
   <div id="topRight">
-    <div id="call" role="group" aria-label="Beszélgetés" hidden><small id="callNote" role="status"></small><button type="button" class="pill" id="talk" aria-pressed="false" title="A mikrofonod a beszélgetéshez">Mikrofonom: ki</button><button type="button" class="pill" id="hearOther" aria-pressed="true" title="A másik hangjának némítása"></button></div>
+    <div id="call" role="group" aria-label="Beszélgetés" hidden><small id="callNote" role="status"></small><button type="button" class="pill" id="hearOther" aria-pressed="true" title="A másik hangjának némítása"></button></div>
     <span id="sStat" role="status"></span>
   </div>
 </header>
@@ -238,10 +240,12 @@ body:not(.is-producer) .in-session-only{display:none}
     <button id="railRec" title="Felvételi beállítások"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
     <button id="railLink" class="in-session-only" title="Az énekes meghívólinkjének másolása"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></button>
     <button id="railKeys" title="Billentyűparancsok"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17 10h.01M8 14h8"/></svg></button>
+    <button id="railMic" type="button" class="in-session-only" aria-pressed="true" title="A mikrofonom"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/><path class="slash" d="M4 4l16 16"/></svg></button>
+    <button id="railSingerMic" type="button" class="in-session-only" aria-pressed="true" title="Az énekes mikrofonja"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><path d="M3 20c0-4 2-6 5-6s5 2 5 6"/><rect x="15" y="4" width="5" height="9" rx="2.5"/><path d="M17.500 16v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
   </nav>
   <div id="keys" hidden>
-    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>R</b><span>Felvétel vagy szünet</span><b>Enter</b><span>Új sáv</span><b>Darab húzása</b><span>Áthelyezés időben vagy másik sávra</span><b>Alt + húzás</b><span>Másolat</span><b>Shift + B</b><span>Vissza az elejére</span><b>Y</b><span>Jelölő a lejátszófejnél</span><b>Dupla kattintás jelölőn</b><span>Átnevezés</span><b>Jobb kattintás jelölőn</b><span>Törlés</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Darab húzása</b><span>Áthelyezés</span><b>Húzás üres helyről</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
-    <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölés törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
+    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>R</b><span>Felvétel vagy szünet</span><b>Enter</b><span>Új sáv</span><b>M vagy S húzása</b><span>Több sáv némítása vagy szólója</span><b>Darab húzása</b><span>Áthelyezés időben vagy másik sávra</span><b>Alt + húzás</b><span>Másolat</span><b>Shift + B</b><span>Vissza az elejére</span><b>Y</b><span>Jelölő a lejátszófejnél</span><b>Dupla kattintás jelölőn</b><span>Átnevezés</span><b>Jobb kattintás jelölőn</b><span>Törlés</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Darab húzása</b><span>Áthelyezés</span><b>Húzás üres helyről</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
+    <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölés törlése</span><b>Backspace</b><span>Kijelölt darab, ha nincs, a sáv törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
   </div>
   <div id="cards">
     <section class="card" id="cardRow">
@@ -568,7 +572,9 @@ addEventListener('keydown',e=>{if(dashing()||e.target.matches('input,select,text
   if(!session?.singer()){
     if(command&&letter==='a'){e.preventDefault();return rows.toggleSelectAll()}
     if(command&&letter==='z'){e.preventDefault();return rows.undo()}
-    if(k==='Delete'||k==='Backspace'){e.preventDefault();return removePiece()}
+    if(k==='Delete'){e.preventDefault();return removePiece()}
+    // with no piece selected, Backspace is for the selected rows
+    if(k==='Backspace'){e.preventDefault();if(rows.picked())removePiece();else if(!e.repeat)rows.removeSelected();return}
     if(letter==='r'&&!command&&!e.altKey){e.preventDefault();if(!e.repeat)document.querySelector('.r-rec').click();return}
     if(k==='Enter'&&!command&&!e.altKey&&!e.target.matches('button,a')){e.preventDefault();if(!e.repeat)rows.add();return}
     if(letter==='y'&&!command&&!e.altKey){e.preventDefault();if(!e.repeat&&naming())addMark();return}
@@ -593,7 +599,7 @@ function layout(){
   view=full?'editor':open?'split':'video';
   panel.style.height=full?'':high+'px';
   const set=(name,on)=>document.body.classList.toggle(name,on);
-  set('full',full);set('closed',!open);set('norail',stage<250);set('nocards',stage<230);
+  set('full',full);set('closed',!open);set('norail',stage<275);set('nocards',stage<230);
   for(const b of $('views').children)b.classList.toggle('on',b.dataset.v===view)}
 function size(h){wanted=h;layout();try{localStorage.setItem('karaoke-editor',wanted)}catch(e){}}
 $('views').onclick=e=>{const v=e.target.dataset.v;if(v)size(v==='video'?0:v==='editor'?ALL:splitSize())};

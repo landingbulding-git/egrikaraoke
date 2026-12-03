@@ -110,7 +110,7 @@ function dashboard(app) {
     sorting.append(b);
   }
   root.append(el('div', 'd-wrap',
-    el('div', 'd-top', el('div', 'd-logo', el('i'), 'EgriKaraoke'),
+    el('div', 'd-top', el('div', 'd-logo', el('i'), el('b', 'brand', 'EGRIPROD'), 'EgriKaraoke'),
       button('Stúdió munkamenet nélkül', 'd-btn', () => { close(); app.studio(); }),
       button('+ Új munkamenet', 'd-btn d-main', () => create()),
       link('Kijelentkezés', 'd-btn', '/logout')),

@@ -223,15 +223,21 @@ function vocalRows(app) {
     set({ ...state, rows: state.rows.map(r => r.id === id ? { ...r, name } : r) });
     run(() => store.rename(id, name));
   }
-  function remove(id) {
+  // rows go with their recordings, after one question for all of them
+  function removeRows(ids) {
     if (!allowed()) return;
-    const at = state.rows.findIndex(r => r.id === id);
-    if (at < 0 || !confirm(`Törlöd a(z) „${state.rows[at].name}” sávot a felvételével együtt? Ez nem vonható vissza.`)) return;
-    const rows = state.rows.filter(r => r.id !== id);
-    const selected = state.selected === id ? rows[Math.min(at, rows.length - 1)]?.id : state.selected;
-    set({ ...state, rows, selected, takes: state.takes.filter(t => t.id !== id) });
-    run(() => store.remove(id));
+    const gone = state.rows.filter(r => ids.has(r.id));
+    if (!gone.length) return;
+    const what = gone.length > 1 ? `${gone.length} kijelölt sávot a felvételeikkel` : `„${gone[0].name}” sávot a felvételével`;
+    if (!confirm(`Törlöd a(z) ${what} együtt? Ez nem vonható vissza.`)) return;
+    const at = state.rows.indexOf(gone[0]), rows = state.rows.filter(r => !ids.has(r.id));
+    const selected = ids.has(state.selected) ? rows[Math.min(at, rows.length - 1)]?.id : state.selected;
+    marked.clear(); sel = null;
+    set({ ...state, rows, selected, takes: state.takes.filter(t => !ids.has(t.id)) });
+    run(async () => { for (const r of gone) await store.remove(r.id); });
   }
+  const remove = id => removeRows(new Set([id]));
+  const removeSelected = () => removeRows(selection());
   function select(id) {
     if (id === state.selected || !allowed()) return;
     set({ ...state, selected: id });
@@ -554,9 +560,68 @@ function vocalRows(app) {
     const li = e.target.closest('li[data-id]');
     if (!li) return;
     const button = e.target.closest('button');
-    if (button) { button.blur(); return button.dataset.mix ? toggle(+li.dataset.id, button.dataset.mix) : remove(+li.dataset.id); }
+    if (button) {
+      button.blur();
+      if (!button.dataset.mix) return remove(+li.dataset.id);
+      return e.detail ? undefined : toggle(+li.dataset.id, button.dataset.mix); // the mouse has done it already, see below
+    }
     // the list is redrawn when the row changes, so the second click of a double-click lands on the selected row
     pick(+li.dataset.id, e);
+  });
+  /* ---------- holding the mouse on the list ---------- */
+  // the place in the shown rows under the pointer, which may be below the last one
+  const placeAt = y => Math.max(0, Math.floor((y - list.getBoundingClientRect().top + list.scrollTop) / height));
+  function hold(move, end) {
+    const moved = e => {
+      // dragging past an edge scrolls on
+      const r = list.getBoundingClientRect();
+      if (e.clientY > r.bottom - 12) list.scrollTop += 10; else if (e.clientY < r.top + 12) list.scrollTop -= 10;
+      move(placeAt(e.clientY));
+    };
+    const up = () => { removeEventListener('pointermove', moved); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); end(); };
+    addEventListener('pointermove', moved); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  // M or S held and dragged up or down: every row passed over is switched the way the first one was
+  function paint(id, field) {
+    if (!store) return toast('Előbb töltsd be a dalszöveget és a zenét');
+    const seen = shown, start = seen.findIndex(r => r.id === id);
+    if (start < 0) return;
+    const value = !seen[start][field], before = new Map(state.rows.map(r => [r.id, !!r[field]]));
+    let ids = new Set(), last = -1;
+    const over = place => {
+      const to = Math.min(place, seen.length - 1);
+      if (to === last) return;
+      last = to;
+      ids = new Set(seen.slice(Math.min(start, to), Math.max(start, to) + 1).map(r => r.id));
+      set({ ...state, rows: state.rows.map(r => ({ ...r, [field]: ids.has(r.id) ? value : before.get(r.id) })) });
+    };
+    over(start);
+    hold(over, () => mix(state.rows.filter(r => ids.has(r.id)).map(r => ({ id: r.id, mute: !!r.mute, solo: !!r.solo, [field]: value }))));
+  }
+  // dragged upwards from the empty space below the last row: the rows reached are selected
+  function sweep() {
+    let ids = [];
+    marked.clear(); sel = null; refresh();
+    hold(place => {
+      ids = shown.slice(place).map(r => r.id);
+      marked.clear();
+      for (const id of ids) if (id !== state.selected) marked.add(id);
+      refresh();
+    }, () => {
+      if (!ids.length || ids.includes(state.selected)) return;
+      // the row that records has to be one of them
+      select(ids.at(-1));
+      marked.clear();
+      for (const id of ids) if (id !== state.selected) marked.add(id);
+      refresh();
+    });
+  }
+  list.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const button = e.target.closest('button[data-mix]');
+    if (button) { e.preventDefault(); return paint(+button.closest('li').dataset.id, button.dataset.mix); }
+    // not on a row, nor on the scrollbar
+    if (e.target === list && e.clientX - list.getBoundingClientRect().left < list.clientWidth) { e.preventDefault(); sweep(); }
   });
   list.addEventListener('dblclick', e => {
     const li = e.target.closest('li[data-id]');
@@ -619,7 +684,7 @@ function vocalRows(app) {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
     color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
-    range: () => sel?.range, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
+    removeSelected, picked: () => !!sel, range: () => sel?.range, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,

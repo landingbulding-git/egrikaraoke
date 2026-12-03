@@ -368,7 +368,7 @@ export class Session extends DurableObject {
     if (typeof text !== 'string' || text.length > 20000) return; // a call's description is a few thousand
     let m; try { m = JSON.parse(text); } catch { return; }
     if (m.type === 'ping') return ws.send(JSON.stringify({ type: 'pong', sent: m.sent, now: Date.now() }));
-    if (['play', 'pause', 'seek', 'record', 'recpause', 'stop', 'rec', 'wave', 'listen', 'note', 'hello', 'delay', 'calibrate', 'mixload', 'mixready', 'mixgo', 'mixstop', 'callask', 'calloffer', 'callanswer', 'callice', 'calltalk', 'warm'].includes(m.type))
+    if (['play', 'pause', 'seek', 'record', 'recpause', 'stop', 'rec', 'wave', 'listen', 'note', 'hello', 'delay', 'calibrate', 'mixload', 'mixready', 'mixgo', 'mixstop', 'callask', 'calloffer', 'callanswer', 'callice', 'calltalk', 'callset', 'warm'].includes(m.type))
       this.send({ ...m, by: this.ctx.getTags(ws)[0] }, ws);
   }
   webSocketClose(ws) { this.peers(ws); }
