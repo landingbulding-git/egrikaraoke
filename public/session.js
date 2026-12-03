@@ -45,7 +45,7 @@ function sharedSession(app) {
         clearTimeout(timer);
         if (duet !== link) return 0;
         if (got !== 'ready') {
-          toast(got === 'gone' ? 'The singer disconnected. Playing here only.' : got === 'busy' ? 'The singer\u2019s computer is busy. Playing here only.' : 'The singer\u2019s computer did not answer. Playing here only.');
+          toast(got === 'gone' ? 'Az énekes lecsatlakozott. Csak itt szól.' : got === 'busy' ? 'Az énekes gépe foglalt. Csak itt szól.' : 'Az énekes gépe nem válaszolt. Csak itt szól.');
           link.ended();
           return 0;
         }
@@ -68,7 +68,7 @@ function sharedSession(app) {
     const res = await fetch(base() + path, options);
     if (res.ok) return res;
     const j = await res.json().catch(() => null);
-    throw Object.assign(Error(res.status === 401 ? 'Your sign-in expired. Reload the page.' : j?.error || 'Server error ' + res.status), { status: res.status });
+    throw Object.assign(Error(res.status === 401 ? 'Lejárt a bejelentkezés. Töltsd újra az oldalt.' : j?.error || 'Szerverhiba ' + res.status), { status: res.status });
   }
 
   /* ---------- screen ---------- */
@@ -77,18 +77,18 @@ function sharedSession(app) {
   upText.className = 's-up'; upText.setAttribute('role', 'status');
   const gate = document.createElement('div');
   gate.id = 'sGate';
-  gate.innerHTML = '<div><p role="status">Loading the session…</p><button disabled>Join</button></div>';
+  gate.innerHTML = '<div><p role="status">Munkamenet betöltése…</p><button disabled>Belépés</button></div>';
 
   function show() {
     menu.querySelectorAll('[data-s]').forEach(b => b.hidden = (b.dataset.s === 'new') === !!id);
     const create = menu.querySelector('[data-s=new]');
     create.disabled = !(app.file() && app.data().words.length);
-    create.title = create.disabled ? 'Upload the lyrics and the sound first' : '';
+    create.title = create.disabled ? 'Előbb töltsd fel a dalszöveget és a zenét' : '';
     if (!id || !joined) { status.textContent = ''; return; }
-    status.textContent = !online() ? 'Reconnecting…'
-      : !producer ? (peers.producer ? 'Producer is here' : 'Waiting for the producer')
-      : !peers.singer ? 'Waiting for the singer'
-      : singerPhase === 'rec' ? 'Singer is recording' : singerReady ? 'Singer is ready to record' : 'Singer is here, microphone not ready';
+    status.textContent = !online() ? 'Újracsatlakozás…'
+      : !producer ? (peers.producer ? 'A producer itt van' : 'Várakozás a producerre')
+      : !peers.singer ? 'Várakozás az énekesre'
+      : singerPhase === 'rec' ? 'Az énekes felvesz' : singerReady ? 'Az énekes készen áll' : 'Az énekes itt van, a mikrofon még nincs kész';
     status.classList.toggle('warn', !online() || (producer ? !peers.singer || !singerReady : !peers.producer));
     rec.remote(producer ? singerPhase : 'off');
   }
@@ -101,7 +101,7 @@ function sharedSession(app) {
       pending = 0;
       const late = (now() - at) / 1000;
       if (late > .05) au.currentTime = pos + late;
-      au.play().catch(() => toast('The browser blocked playback. Press Play.'));
+      au.play().catch(() => toast('A böngésző letiltotta a lejátszást. Nyomd meg a Lejátszás gombot.'));
     }, Math.max(0, at - now()));
   }
   function play(pos) { const at = now() + LEAD; send({ type: 'play', at, pos }); startAt(at, pos); }
@@ -118,9 +118,9 @@ function sharedSession(app) {
   // recording over moved pieces waits until the row's audio has them in place
   async function prepare(command) {
     baking = true;
-    rec.say('Preparing the moved audio…');
+    rec.say('Az áthelyezett hang előkészítése…');
     try { await app.rows.bake(command.row); rec.say(''); send(command); }
-    catch (e) { rec.say(''); toast('The moved audio could not be prepared: ' + e.message); }
+    catch (e) { rec.say(''); toast('Az áthelyezett hangot nem sikerült előkészíteni: ' + e.message); }
     baking = false;
   }
 
@@ -139,7 +139,7 @@ function sharedSession(app) {
     let wait = 2000;
     while (queue.size) {
       const [takeId, job] = queue.entries().next().value;
-      upText.textContent = queue.size === 1 ? 'Uploading a recording…' : `Uploading ${queue.size} recordings…`;
+      upText.textContent = queue.size === 1 ? 'Felvétel feltöltése…' : `${queue.size} felvétel feltöltése…`;
       try {
         // one left over from an earlier visit is only read now
         const take = job.take || await rec.load(takeId);
@@ -153,8 +153,8 @@ function sharedSession(app) {
         if (queue.get(takeId) === job) { queue.delete(takeId); await rec.sent(takeId, v); }
         wait = 2000;
       } catch (e) {
-        if ([401, 404, 413].includes(e.status)) { queue.delete(takeId); toast('A recording could not be uploaded: ' + e.message); continue; }
-        upText.textContent = 'Upload failed, trying again. Keep this page open.';
+        if ([401, 404, 413].includes(e.status)) { queue.delete(takeId); toast('Egy felvételt nem sikerült feltölteni: ' + e.message); continue; }
+        upText.textContent = 'A feltöltés nem sikerült, újrapróbáljuk. Hagyd nyitva az oldalt.';
         await new Promise(ok => setTimeout(ok, wait));
         wait = Math.min(30000, wait * 2);
       }
@@ -180,14 +180,14 @@ function sharedSession(app) {
     mine.onmessage = e => receive(JSON.parse(e.data));
     mine.onclose = e => {
       clearInterval(pinger);
-      if (e.code === 4000) { joined = false; halt(au.currentTime); status.textContent = 'This session was deleted'; return; }
+      if (e.code === 4000) { joined = false; halt(au.currentTime); status.textContent = 'Ezt a munkamenetet törölték'; return; }
       show();
       retry = setTimeout(connect, 2000);
     };
   }
   const ping = () => send({ type: 'ping', sent: local() });
 
-  const report = error => { if (error) send({ type: 'note', text: 'Singer: ' + error }); };
+  const report = error => { if (error) send({ type: 'note', text: 'Énekes: ' + error }); };
 
   function receive(m) {
     if (m.type === 'pong') {
@@ -202,7 +202,7 @@ function sharedSession(app) {
       // a singer who has just come in starts at the producer's place in the song
       if (arrived && !pending && au.paused && au.currentTime) send({ type: 'seek', pos: au.currentTime });
       if (producer && !m.singer) duet?.release('gone');
-      if (!m.singer) { singerReady = false; if (producer && singerPhase !== 'off') { singerPhase = 'off'; app.rows.live(null); halt(recFrom); toast('The singer disconnected'); } }
+      if (!m.singer) { singerReady = false; if (producer && singerPhase !== 'off') { singerPhase = 'off'; app.rows.live(null); halt(recFrom); toast('Az énekes lecsatlakozott'); } }
       hello(); show();
     } else if (m.type === 'rows') apply(m);
     else if (m.type === 'reload') { stale = true; reloadWhenIdle(); }
@@ -244,7 +244,7 @@ function sharedSession(app) {
     catch (e) { refresh().catch(() => {}); throw e; }
   }
   const sharedRows = () => ({
-    label: producer ? 'Selected row' : 'Recording into', playText: 'Play for both',
+    label: producer ? 'Kijelölt sáv' : 'Felvétel ide', playText: 'Lejátszás mindkettőtöknél',
     add: (row, name, after) => edit('/rows/' + row, 'PUT', { name, after }),
     rename: (row, name) => edit('/rows/' + row, 'PUT', { name }),
     remove: row => edit('/rows/' + row, 'DELETE'),
@@ -270,8 +270,8 @@ function sharedSession(app) {
       }
     },
     async play(row) {
-      if (!producer && rec.holding()) return toast('The producer controls recording');
-      if (singerPhase !== 'off' || rec.recording()) return toast('Pause the recording first');
+      if (!producer && rec.holding()) return toast('A felvételt a producer irányítja');
+      if (singerPhase !== 'off' || rec.recording()) return toast('Előbb szüneteltesd a felvételt');
       const at = now() + LISTEN;
       send({ type: 'listen', take: row, at });
       await listen(row, at);
@@ -285,7 +285,7 @@ function sharedSession(app) {
     producer = s.producer; key = s.key || key;
     const stamp = JSON.stringify([s.name, s.beat, s.lyrics]);
     if (first) { await load(s); beat = stamp; }
-    else if (!producer && (changed || stamp !== beat)) { await load(s); beat = stamp; toast('The producer sent a new version'); }
+    else if (!producer && (changed || stamp !== beat)) { await load(s); beat = stamp; toast('A producer új változatot küldött'); }
     apply(s);
   }
   async function load(s) {
@@ -306,15 +306,15 @@ function sharedSession(app) {
 
   async function sendSong() {
     const file = app.file(), data = app.data();
-    if (!file || !data.words.length) throw Error('Load the lyrics and the MP3 first');
-    status.textContent = 'Uploading the song…';
+    if (!file || !data.words.length) throw Error('Előbb töltsd be a dalszöveget és az MP3-at');
+    status.textContent = 'A dal feltöltése…';
     await api('/beat', { method: 'PUT', headers: { 'content-type': file.type || 'audio/mpeg', 'x-name': encodeURIComponent(file.name) }, body: file });
     // the lyrics go last: they tell the singer's page to fetch both
     await api('/lyrics', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: app.name(), data }) });
   }
 
   const link = () => `${location.origin}/join?s=${id}&k=${key}`;
-  const copy = () => navigator.clipboard.writeText(link()).then(() => toast('Invite link copied'), () => prompt('Copy this link for the singer:', link()));
+  const copy = () => navigator.clipboard.writeText(link()).then(() => toast('Meghívólink másolva'), () => prompt('Másold ki ezt a linket az énekesnek:', link()));
 
   async function enter() {
     joined = true;
@@ -333,9 +333,9 @@ function sharedSession(app) {
 
   const actions = {
     async new() {
-      if (!app.file() || !app.data().words.length) throw Error('Load the lyrics and the MP3 first');
+      if (!app.file() || !app.data().words.length) throw Error('Előbb töltsd be a dalszöveget és az MP3-at');
       const res = await fetch('/api/sessions', { method: 'POST' });
-      if (!res.ok) throw Error('Could not create the session');
+      if (!res.ok) throw Error('A munkamenetet nem sikerült létrehozni');
       ({ id, key } = await res.json());
       try { await sendSong(); }
       catch (e) { await api('', { method: 'DELETE' }).catch(() => {}); id = null; show(); throw e; }
@@ -345,9 +345,9 @@ function sharedSession(app) {
       await copy();
     },
     async link() { await copy(); },
-    async send() { await sendSong(); show(); toast('Sent to the session'); },
+    async send() { await sendSong(); show(); toast('Elküldve a munkamenetbe'); },
     async del() {
-      if (!confirm("Delete this session with its beat, lyrics and recordings? This can't be undone.")) return;
+      if (!confirm('Törlöd a munkamenetet az alappal, a dalszöveggel és a felvételekkel együtt? Ez nem vonható vissza.')) return;
       await api('', { method: 'DELETE' });
       location.href = '/';
     },
@@ -369,9 +369,9 @@ function sharedSession(app) {
     document.body.append(gate);
     const text = gate.querySelector('p'), button = gate.querySelector('button');
     refresh(true).then(() => {
-      text.textContent = producer ? 'Rejoin your session.' : 'Put on wired headphones, then join.';
+      text.textContent = producer ? 'Lépj vissza a munkamenetedbe.' : 'Vedd fel a vezetékes fejhallgatót, majd lépj be.';
       button.disabled = false;
-    }).catch(e => { text.textContent = e.status === 404 ? 'This session does not exist any more.' : e.message; });
+    }).catch(e => { text.textContent = e.status === 404 ? 'Ez a munkamenet már nem létezik.' : e.message; });
     button.onclick = () => { rec.unlock(); gate.remove(); enter(); };
   }
   show();
@@ -381,7 +381,7 @@ function sharedSession(app) {
     id: () => id,
     // each of these returns true when the session has taken care of the action
     playPause() {
-      if (joined && !producer && rec.holding() && !rec.mixing()) { toast('The producer controls recording'); return true; }
+      if (joined && !producer && rec.holding() && !rec.mixing()) { toast('A felvételt a producer irányítja'); return true; }
       if (!shared()) return false;
       if (producer && singerPhase === 'rec') { send({ type: 'recpause' }); return true; }
       if (rec.mixing()) { rec.stop(); return true; }
@@ -393,7 +393,7 @@ function sharedSession(app) {
     },
     // a shared playback of the beat is paused before one with the vocals begins
     beforeMix() {
-      if (joined && singerPhase === 'rec') { toast('Pause the recording first'); return false; }
+      if (joined && singerPhase === 'rec') { toast('Előbb szüneteltesd a felvételt'); return false; }
       if (shared() && (pending || !au.paused)) { send({ type: 'pause', pos: au.currentTime }); halt(au.currentTime); }
       return true;
     },
@@ -416,15 +416,15 @@ function sharedSession(app) {
       if (rec.mixing()) rec.stop(); // recording starts from where the vocals had got to
       if (singerPhase === 'rec') send({ type: 'recpause' });
       else if (rec.busy()) stopBoth();
-      else if (!online() || !peers.singer) toast('The singer is not connected');
-      else if (!singerReady) toast('The singer has to turn on the microphone and tick the headphones box first');
-      else if (!app.rows.current()) toast('Add a row first');
-      else if (baking) toast('Still preparing the moved audio');
+      else if (!online() || !peers.singer) toast('Az énekes nincs csatlakozva');
+      else if (!singerReady) toast('Az énekesnek előbb be kell kapcsolnia a mikrofont, és ki kell pipálnia a fejhallgatót');
+      else if (!app.rows.current()) toast('Előbb adj hozzá egy sávot');
+      else if (baking) toast('Még készül az áthelyezett hang');
       else {
         cancel(); au.pause();
         const command = { type: 'record', pos: au.currentTime, row: app.rows.selected() };
         if (!app.rows.moved(command.row)) send(command);
-        else if (singerUploading) toast('The singer is still uploading. Try again in a moment');
+        else if (singerUploading) toast('Az énekes még tölt fel. Próbáld újra egy pillanat múlva');
         else prepare(command);
       }
       return true;
@@ -433,21 +433,21 @@ function sharedSession(app) {
     elsewhere: () => joined && producer,
     remoteDelay(ms) {
       if (!joined || !producer) return false;
-      if (singerPhase === 'rec') toast('Pause the recording first');
-      else if (!online() || !peers.singer) toast('The singer is not connected');
+      if (singerPhase === 'rec') toast('Előbb szüneteltesd a felvételt');
+      else if (!online() || !peers.singer) toast('Az énekes nincs csatlakozva');
       else { send({ type: 'delay', ms }); return true; }
       rec.showDelay(singerDelay);
       return true;
     },
     remoteCalibrate() {
       if (!joined || !producer) return false;
-      if (singerPhase === 'rec') toast('Pause the recording first');
-      else if (!online() || !peers.singer) toast('The singer is not connected');
-      else if (!singerReady) toast('The singer has to turn on the microphone and tick the headphones box first');
-      else { send({ type: 'calibrate' }); rec.say('Measuring on the singer\u2019s computer in 5 seconds. One headphone goes against their microphone.'); }
+      if (singerPhase === 'rec') toast('Előbb szüneteltesd a felvételt');
+      else if (!online() || !peers.singer) toast('Az énekes nincs csatlakozva');
+      else if (!singerReady) toast('Az énekesnek előbb be kell kapcsolnia a mikrofont, és ki kell pipálnia a fejhallgatót');
+      else { send({ type: 'calibrate' }); rec.say('Mérés az énekes gépén 5 másodperc múlva. Az egyik fülhallgatót tartsa a mikrofonjához.'); }
       return true;
     },
-    measured(text) { if (joined && !producer) send({ type: 'note', text: 'Singer: ' + text }); },
+    measured(text) { if (joined && !producer) send({ type: 'note', text: 'Énekes: ' + text }); },
     recState(phase, pos, wait) { if (joined && !producer) { cancel(); send({ type: 'rec', phase, pos, at: now() + wait * 1000, row: rec.row() }); hello(); } },
     vocal(row, bin, v) { if (joined && !producer) send({ type: 'wave', row, bin, v }); },
     // true while the singer is recording, as seen from the producer's computer

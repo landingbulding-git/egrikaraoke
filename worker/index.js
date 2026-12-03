@@ -26,13 +26,13 @@ const setCookie = (url, name, value) =>
 const redirect = (location, setting) => new Response(null, { status: 303, headers: { location, 'set-cookie': setting } });
 
 const page = (msg = '', status = 200) => new Response(
-  `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Sign in</title>
+  `<!doctype html><html lang=hu><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Bejelentkezés</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&display=swap" rel="stylesheet">
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#33565e,#0b1215 55%,#000) #000;color:#f2f2f3;font:15px "Inter Tight",system-ui,sans-serif}
 form{display:grid;gap:12px;width:min(320px,86vw);padding:28px 24px;border-radius:18px;border:1px solid #ffffff14;background:#1e2023d9}
 h1{margin:0 0 4px;font-size:19px;text-align:center}input,button{padding:12px 14px;border-radius:10px;border:1px solid #ffffff14;background:#0008;color:inherit;font:inherit}
 button{background:#ffc79c;color:#2a1204;border:0;font-weight:600;cursor:pointer}p{margin:0;color:#ff8078;min-height:1em;text-align:center}</style>
-<form method=post action="/"><h1>EgriKaraoke</h1><input type=password name=password placeholder=Password aria-label=Password autofocus required><button>Enter</button><p>${msg}</p></form>`,
+<form method=post action="/"><h1>EgriKaraoke</h1><input type=password name=password placeholder=Jelszó aria-label=Jelszó autofocus required><button>Belépés</button><p>${msg}</p></form>`,
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 
 const stub = (env, id) => env.SESSION.get(env.SESSION.idFromName(id));
@@ -52,21 +52,21 @@ export default {
     // another website must not be able to act with a signed-in visitor's cookies
     const origin = request.headers.get('origin');
     if (origin && new URL(origin).host !== url.host && (request.method !== 'GET' || request.headers.get('upgrade')))
-      return fail(403, 'Wrong origin');
+      return fail(403, 'Hibás eredet');
     const token = await hash(env.APP_PASSWORD);
     const producer = cookie(request, 'auth') === token;
 
     // the singer's invite link: it opens one session and nothing else
     if (path === '/join') {
       const id = url.searchParams.get('s') || '', key = url.searchParams.get('k') || '';
-      if (!/^[0-9a-f]{16}$/.test(id) || !/^[0-9a-f]{32}$/.test(key)) return new Response('This invite link is not valid', { status: 404 });
+      if (!/^[0-9a-f]{16}$/.test(id) || !/^[0-9a-f]{32}$/.test(key)) return new Response('Ez a meghívólink nem érvényes', { status: 404 });
       const ok = (await forward(env, id, '/check', new Request(url), false, key)).ok;
-      if (!ok) return new Response('This invite link is not valid any more', { status: 404 });
+      if (!ok) return new Response('Ez a meghívólink már nem érvényes', { status: 404 });
       return redirect('/?s=' + id, setCookie(url, 'singer', id + '.' + key));
     }
     if (path === '/' && request.method === 'POST') {
       const given = (await request.formData()).get('password') || '';
-      if ((await hash(String(given))) !== token) return page('Wrong password', 401);
+      if ((await hash(String(given))) !== token) return page('Hibás jelszó', 401);
       return redirect('/', setCookie(url, 'auth', token));
     }
 
@@ -74,16 +74,16 @@ export default {
     const m = path.match(/^\/api\/sessions\/([0-9a-f]{16})(\/.*)?$/);
     if (m) {
       const [, id, rest = ''] = m;
-      if (!producer && singerId !== id) return fail(401, 'Not signed in to this session');
+      if (!producer && singerId !== id) return fail(401, 'Nem vagy bejelentkezve ebbe a munkamenetbe');
       return forward(env, id, rest || '/', request, producer, singerId === id ? singerKey : '');
     }
     if (path === '/api/sessions' && request.method === 'POST') {
-      if (!producer) return fail(401, 'Only the producer can create a session');
+      if (!producer) return fail(401, 'Munkamenetet csak a producer hozhat létre');
       const id = random(8), key = random(16);
       await forward(env, id, '/create', new Request(url, { method: 'POST' }), true, key);
       return Response.json({ id, key });
     }
-    if (path.startsWith('/api/')) return fail(404, 'Not found');
+    if (path.startsWith('/api/')) return fail(404, 'Nem található');
 
     if (producer) return env.ASSETS.fetch(request);
     if (singerId && (path.endsWith('.js') || (path === '/' && url.searchParams.get('s') === singerId))
@@ -104,8 +104,8 @@ export class Session extends DurableObject {
       await store.put('meta', { keyHash: await hash(key), key, name: '', beat: null, rows: [], selected: null, takes: [] });
       return new Response('ok');
     }
-    if (!meta) return fail(404, 'This session does not exist');
-    if (!producer && (await hash(key)) !== meta.keyHash) return fail(401, 'Not signed in to this session');
+    if (!meta) return fail(404, 'Ez a munkamenet nem létezik');
+    if (!producer && (await hash(key)) !== meta.keyHash) return fail(401, 'Nem vagy bejelentkezve ebbe a munkamenetbe');
     const prefix = id + '/';
     const save = () => store.put('meta', meta);
     const tooBig = () => !(Number(h.get('content-length')) > 0 && Number(h.get('content-length')) <= MAXFILE);
@@ -116,12 +116,12 @@ export class Session extends DurableObject {
     const file = async (name, type) => {
       const o = await files.get(prefix + name);
       return o ? new Response(o.body, { headers: { 'content-type': type, 'content-length': String(o.size), 'cache-control': 'no-store' } })
-        : fail(404, 'File not found');
+        : fail(404, 'A fájl nem található');
     };
 
     if (path === '/check') return new Response('ok');
     if (path === '/ws') {
-      if (h.get('upgrade') !== 'websocket') return fail(426, 'Expected a WebSocket');
+      if (h.get('upgrade') !== 'websocket') return fail(426, 'WebSocket-kapcsolat szükséges');
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server, [producer ? 'producer' : 'singer']);
       this.peers();
@@ -129,7 +129,7 @@ export class Session extends DurableObject {
     }
     if (path === '/' && method === 'GET') return Response.json({ ...info(), lyrics: (await store.get('lyrics')) || null });
     if (path === '/' && method === 'DELETE') {
-      if (!producer) return fail(403, 'Only the producer can delete a session');
+      if (!producer) return fail(403, 'Munkamenetet csak a producer törölhet');
       const names = [prefix + 'beat', ...meta.takes.flatMap((t) => [prefix + 'take-' + t.id, prefix + 'peaks-' + t.id])];
       while (names.length) await files.delete(names.splice(0, 1000));
       this.ctx.getWebSockets().forEach((ws) => ws.close(4000, 'Session deleted'));
@@ -137,9 +137,9 @@ export class Session extends DurableObject {
       return new Response('ok');
     }
     if (path === '/lyrics' && method === 'PUT') {
-      if (!producer) return fail(403, 'Only the producer can change the lyrics');
+      if (!producer) return fail(403, 'A dalszöveget csak a producer módosíthatja');
       const body = await request.json().catch(() => null);
-      if (!body || !Array.isArray(body.data?.words)) return fail(400, 'Lyrics are missing');
+      if (!body || !Array.isArray(body.data?.words)) return fail(400, 'Hiányzik a dalszöveg');
       await store.put('lyrics', body.data);
       meta.name = String(body.name || '').slice(0, 200); await save();
       this.send({ type: 'reload' });
@@ -147,9 +147,9 @@ export class Session extends DurableObject {
     }
     if (path === '/beat') {
       if (method === 'GET') return file('beat', meta.beat?.type || 'audio/mpeg');
-      if (method !== 'PUT') return fail(405, 'Use PUT');
-      if (!producer) return fail(403, 'Only the producer can change the beat');
-      if (tooBig()) return fail(413, 'The beat is too large');
+      if (method !== 'PUT') return fail(405, 'PUT kérés szükséges');
+      if (!producer) return fail(403, 'Az alapot csak a producer módosíthatja');
+      if (tooBig()) return fail(413, 'Az alap túl nagy');
       await files.put(prefix + 'beat', request.body);
       meta = await this.meta();
       meta.beat = { name: decodeURIComponent(h.get('x-name') || 'beat.mp3').slice(0, 200), type: h.get('content-type') || 'audio/mpeg' };
@@ -158,18 +158,18 @@ export class Session extends DurableObject {
     }
     const row = path.match(/^\/rows\/(\d{1,16})$/);
     if (row) {
-      if (!producer) return fail(403, 'Only the producer can change the rows');
+      if (!producer) return fail(403, 'A sávokat csak a producer módosíthatja');
       const rowId = +row[1];
       if (method === 'PUT') {
         // creates the row, below `after`, or renames it
         const body = await request.json().catch(() => null);
         const name = String(body?.name || '').trim().slice(0, 100);
-        if (!name) return fail(400, 'A row needs a name');
+        if (!name) return fail(400, 'A sávnak nevet kell adni');
         meta = await this.meta();
         const found = meta.rows.find((r) => r.id === rowId);
         if (found) found.name = name;
         else {
-          if (meta.rows.length >= MAXROWS) return fail(400, 'This session has too many rows');
+          if (meta.rows.length >= MAXROWS) return fail(400, 'Túl sok sáv van a munkamenetben');
           const at = meta.rows.findIndex((r) => r.id === body.after);
           meta.rows.splice(at < 0 ? meta.rows.length : at + 1, 0, { id: rowId, name });
           meta.selected = rowId;
@@ -190,9 +190,9 @@ export class Session extends DurableObject {
     }
     // which rows the producer hears
     if (path === '/mix' && method === 'PUT') {
-      if (!producer) return fail(403, 'Only the producer can mute rows');
+      if (!producer) return fail(403, 'Sávot csak a producer némíthat');
       const body = await request.json().catch(() => null);
-      if (!Array.isArray(body?.rows)) return fail(400, 'Rows are missing');
+      if (!Array.isArray(body?.rows)) return fail(400, 'Hiányoznak a sávok');
       meta = await this.meta();
       for (const change of body.rows) {
         const found = meta.rows.find((r) => r.id === change?.id);
@@ -203,9 +203,9 @@ export class Session extends DurableObject {
     }
     // what the producer's edits have left of the rows
     if (path === '/clips' && method === 'PUT') {
-      if (!producer) return fail(403, 'Only the producer can edit rows');
+      if (!producer) return fail(403, 'Sávot csak a producer szerkeszthet');
       const body = await request.json().catch(() => null);
-      if (!Array.isArray(body?.rows)) return fail(400, 'Rows are missing');
+      if (!Array.isArray(body?.rows)) return fail(400, 'Hiányoznak a sávok');
       meta = await this.meta();
       for (const change of body.rows) {
         const found = meta.rows.find((r) => r.id === change?.id);
@@ -217,10 +217,10 @@ export class Session extends DurableObject {
       return new Response('ok');
     }
     if (path === '/selected' && method === 'PUT') {
-      if (!producer) return fail(403, 'Only the producer can select a row');
+      if (!producer) return fail(403, 'Sávot csak a producer választhat ki');
       const body = await request.json().catch(() => null);
       meta = await this.meta();
-      if (!meta.rows.some((r) => r.id === body?.row)) return fail(404, 'This row was deleted');
+      if (!meta.rows.some((r) => r.id === body?.row)) return fail(404, 'Ezt a sávot törölték');
       meta.selected = body.row;
       await changed();
       return new Response('ok');
@@ -231,12 +231,12 @@ export class Session extends DurableObject {
       const takeId = +take[1], name = (take[2] ? 'peaks-' : 'take-') + takeId;
       if (method === 'GET') return file(name, take[2] ? 'application/json' : 'audio/wav');
       if (method === 'PUT') {
-        if (tooBig()) return fail(413, 'The recording is too large');
-        if (!meta.rows.some((r) => r.id === takeId)) return fail(404, 'This row was deleted');
+        if (tooBig()) return fail(413, 'A felvétel túl nagy');
+        if (!meta.rows.some((r) => r.id === takeId)) return fail(404, 'Ezt a sávot törölték');
         await files.put(prefix + name, request.body);
         // read again: the rows may have changed while this was arriving
         meta = await this.meta();
-        if (!meta || !meta.rows.some((r) => r.id === takeId)) { await files.delete(prefix + name); return fail(404, 'This row was deleted'); }
+        if (!meta || !meta.rows.some((r) => r.id === takeId)) { await files.delete(prefix + name); return fail(404, 'Ezt a sávot törölték'); }
         if (take[2]) return new Response('ok');
         const entry = { id: takeId, from: Math.max(0, +h.get('x-from') || 0), length: Math.max(0, +h.get('x-length') || 0), v: Date.now(), trimmed: true };
         meta.takes = [...meta.takes.filter((t) => t.id !== takeId), entry];
@@ -248,14 +248,14 @@ export class Session extends DurableObject {
         return Response.json({ v: entry.v });
       }
     }
-    return fail(404, 'Not found');
+    return fail(404, 'Nem található');
   }
 
   // sessions made before rows existed get one row for each recording, the newest first
   async meta() {
     const meta = await this.ctx.storage.get('meta');
     if (!meta || meta.rows) return meta;
-    meta.rows = [...meta.takes].reverse().map((t, i) => ({ id: t.id, name: 'Row ' + (i + 1) }));
+    meta.rows = [...meta.takes].reverse().map((t, i) => ({ id: t.id, name: (i + 1) + '. sáv' }));
     meta.selected = meta.rows[0]?.id ?? null;
     await this.ctx.storage.put('meta', meta);
     return meta;

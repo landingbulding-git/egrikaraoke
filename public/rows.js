@@ -5,7 +5,7 @@ const ROW_HEIGHT = 38;
 const MAXBINS = 200000;
 
 // the name of a row's downloaded file, with its number in front so files keep the order of the list
-const rowFile = (number, name) => String(number).padStart(3, '0') + ' ' + (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim() || 'row') + '.wav';
+const rowFile = (number, name) => String(number).padStart(3, '0') + ' ' + (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim() || 'sáv') + '.wav';
 
 // ignores case and accents, so "ref" finds "Refrén"
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -93,42 +93,42 @@ function vocalRows(app) {
   function renderList() {
     shown = matching(state.rows, search.value);
     const audible = heard(state.rows);
-    muteAll.textContent = allMuted() ? 'Unmute all' : 'Mute all';
+    muteAll.textContent = allMuted() ? 'Némítás ki' : 'Mind némítása';
     muteAll.disabled = !state.rows.length;
-    selectAll.textContent = allSelected() ? 'Select one' : 'Select all';
+    selectAll.textContent = allSelected() ? 'Csak egy' : 'Mind kijelölése';
     selectAll.disabled = shown.length < 2;
     undoButton.disabled = !history.length;
     pieceButton.disabled = !piece;
-    search.placeholder = state.rows.length === 1 ? 'Search 1 row' : `Search ${state.rows.length} rows`;
+    search.placeholder = state.rows.length === 1 ? 'Keresés 1 sáv között' : `Keresés ${state.rows.length} sáv között`;
     const numbers = new Map(state.rows.map((r, i) => [r.id, i + 1]));
     list.replaceChildren(...shown.map(r => {
       const li = element('li', '', { id: r.id });
       li.classList.toggle('on', r.id === state.selected);
       li.classList.toggle('marked', marked.has(r.id));
-      li.title = r.name + ' (double-click to rename)';
+      li.title = r.name + ' (dupla kattintás: átnevezés)';
       const mute = element('button', 'M', { mix: 'mute' }), solo = element('button', 'S', { mix: 'solo' });
       const remove = element('button', '×', { remove: '' });
-      mute.title = 'Mute'; solo.title = 'Solo'; remove.title = 'Delete the row';
+      mute.title = 'Némítás'; solo.title = 'Szóló'; remove.title = 'Sáv törlése';
       mute.setAttribute('aria-pressed', !!r.mute); solo.setAttribute('aria-pressed', !!r.solo);
       li.classList.toggle('quiet', !audible(r));
       li.append(element('small', String(numbers.get(r.id))), element('span', r.name), mute, solo, remove);
       return li;
     }));
-    if (state.rows.length && !shown.length) { const none = element('li', 'No row matches'); none.className = 'none'; list.append(none); }
+    if (state.rows.length && !shown.length) { const none = element('li', 'Nincs ilyen sáv'); none.className = 'none'; list.append(none); }
   }
   const allSelected = () => { const ids = selection(); return shown.length > 1 && shown.every(r => ids.has(r.id)); };
   const allMuted = () => state.rows.length > 0 && state.rows.every(r => r.mute && !r.solo);
   function render() { renderList(); renderCard(); }
   function renderCard() {
     const row = current(), take = row && entry(row.id), kept = row && regions(row.id), empty = kept && !kept.length;
-    const label = store?.label || 'Selected row';
-    if (!row) return card.replaceChildren(element('small', label), element('small', label === 'Recording into' ? 'The producer has to add a row first.' : 'No row yet. Add one with “+ Row”.'));
+    const label = store?.label || 'Kijelölt sáv';
+    if (!row) return card.replaceChildren(element('small', label), element('small', label === 'Felvétel ide' ? 'A producernek előbb hozzá kell adnia egy sávot.' : 'Még nincs sáv. Adj hozzá egyet a „+ Sáv” gombbal.'));
     const buttons = element('div');
-    if (take && store && !empty) buttons.append(element('button', store.playText, { card: 'play' }), element('button', 'Download WAV', { card: 'wav' }));
+    if (take && store && !empty) buttons.append(element('button', store.playText, { card: 'play' }), element('button', 'WAV letöltése', { card: 'wav' }));
     card.replaceChildren(element('small', label), element('b', row.name),
-      element('small', !take ? 'Nothing recorded yet' : empty ? 'Everything is deleted'
-        : `from ${clock(kept ? kept[0][0] : take.from)} to ${clock(kept ? kept.at(-1)[1] : take.from + take.length)}`),
-      ...(marked.size ? [element('small', `${selection().size} rows selected for editing`)] : []), buttons);
+      element('small', !take ? 'Még nincs felvétel' : empty ? 'Minden törölve'
+        : `${clock(kept ? kept[0][0] : take.from)} – ${clock(kept ? kept.at(-1)[1] : take.from + take.length)}`),
+      ...(marked.size ? [element('small', `${selection().size} sáv kijelölve szerkesztésre`)] : []), buttons);
   }
 
   // keeps the selected row visible in a long list
@@ -183,21 +183,21 @@ function vocalRows(app) {
 
   /* ---------- changing rows ---------- */
   function allowed() {
-    if (!store) toast('Load the lyrics and the sound first');
-    else if (app.locked()) toast('Pause the recording first');
+    if (!store) toast('Előbb töltsd be a dalszöveget és a zenét');
+    else if (app.locked()) toast('Előbb szüneteltesd a felvételt');
     else return true;
     return false;
   }
   function askName(question, old = '') {
     const given = prompt(question, old);
     if (given === null) return null;
-    if (!given.trim()) { toast('A row needs a name'); return null; }
+    if (!given.trim()) { toast('A sávnak nevet kell adni'); return null; }
     return given.trim().slice(0, 100);
   }
   // changes show at once; the store keeps them
   function add() {
     if (!allowed()) return;
-    const name = askName('Name the new row');
+    const name = askName('Az új sáv neve');
     if (!name) return;
     search.value = ''; // the new row has to be in view
     marked.clear();
@@ -209,7 +209,7 @@ function vocalRows(app) {
   }
   function rename(id) {
     if (!store) return;
-    const row = state.rows.find(r => r.id === id), name = row && askName('Rename the row', row.name);
+    const row = state.rows.find(r => r.id === id), name = row && askName('Sáv átnevezése', row.name);
     if (!name || name === row.name) return;
     set({ ...state, rows: state.rows.map(r => r.id === id ? { ...r, name } : r) });
     run(() => store.rename(id, name));
@@ -217,7 +217,7 @@ function vocalRows(app) {
   function remove(id) {
     if (!allowed()) return;
     const at = state.rows.findIndex(r => r.id === id);
-    if (at < 0 || !confirm(`Delete the row “${state.rows[at].name}” and its recording? This can't be undone.`)) return;
+    if (at < 0 || !confirm(`Törlöd a(z) „${state.rows[at].name}” sávot a felvételével együtt? Ez nem vonható vissza.`)) return;
     const rows = state.rows.filter(r => r.id !== id);
     const selected = state.selected === id ? rows[Math.min(at, rows.length - 1)]?.id : state.selected;
     set({ rows, selected, takes: state.takes.filter(t => t.id !== id) });
@@ -276,11 +276,11 @@ function vocalRows(app) {
       const clips = edited(regions(id) || [[take.from, take.from + take.length]], kind, at);
       if (clips) changes.push({ id, before: find(id).clips || null, clips });
     }
-    if (!changes.length) return toast(kind === 'split' ? 'The playhead is not inside a recording of a selected row' : `Nothing to delete ${kind} of the playhead in the selected rows`);
+    if (!changes.length) return toast(kind === 'split' ? 'A lejátszófej nincs felvételen a kijelölt sávokban' : `A kijelölt sávokban nincs mit törölni a lejátszófejtől ${kind === 'left' ? 'balra' : 'jobbra'}`);
     piece = null;
     remember(changes);
-    const done = { split: 'Split', left: 'Deleted left of the playhead in', right: 'Deleted right of the playhead in' }[kind];
-    toast(`${done} ${changes.length === 1 ? 'one row' : changes.length + ' rows'}`);
+    const done = { split: 'Kettévágva', left: 'Törölve a lejátszófejtől balra', right: 'Törölve a lejátszófejtől jobbra' }[kind];
+    toast(`${done}: ${changes.length} sáv`);
   }
   // changes: [{id,before,clips}], kept so that they can be undone
   function remember(changes) {
@@ -292,7 +292,7 @@ function vocalRows(app) {
     if (!history.length || !allowed()) return;
     // a row that has been recorded or edited elsewhere since is left as it is
     const changes = history.pop().filter(c => JSON.stringify(find(c.id)?.clips) === JSON.stringify(c.clips));
-    if (!changes.length) { refresh(); return toast('Those rows have changed since, nothing to undo'); }
+    if (!changes.length) { refresh(); return toast('Ezek a sávok azóta megváltoztak, nincs mit visszavonni'); }
     piece = null;
     keepClips(changes.map(c => ({ id: c.id, clips: c.before })));
   }
@@ -321,19 +321,19 @@ function vocalRows(app) {
         dragged = null;
         if (!next || Math.abs(by) < .001 || !allowed()) { if (next) piece = { id, start: first }; return refresh(); }
         remember([{ id, before, clips: next.clips }]);
-        toast(`Moved ${Math.abs(by).toFixed(2)} s ${by > 0 ? 'later' : 'earlier'}`);
+        toast(`Áthelyezve ${Math.abs(by).toFixed(2).replace('.', ',')} mp-cel ${by > 0 ? 'későbbre' : 'korábbra'}`);
       },
       cancel() { dragged = null; piece = { id, start: first }; refresh(); },
     };
   }
   function removePiece() {
-    if (!piece) return toast('Click a piece first');
+    if (!piece) return toast('Előbb kattints egy darabra');
     if (!allowed()) return;
     const { id, start } = piece, clips = pieces(id), i = clips.findIndex(([a]) => Math.abs(a - start) < EDGE);
     piece = null;
     if (i < 0) return refresh();
     remember([{ id, before: find(id).clips || null, clips: clips.filter((_, n) => n !== i) }]);
-    toast('Piece deleted');
+    toast('Darab törölve');
   }
   const chosen = id => piece?.id === id ? pieces(id).find(([a]) => Math.abs(a - piece.start) < EDGE) : undefined;
 
@@ -352,7 +352,7 @@ function vocalRows(app) {
 
   /* ---------- mute and solo ---------- */
   function mix(changes) {
-    if (!store) return toast('Load the lyrics and the sound first');
+    if (!store) return toast('Előbb töltsd be a dalszöveget és a zenét');
     const by = new Map(changes.map(c => [c.id, c]));
     set({ ...state, rows: state.rows.map(r => by.has(r.id) ? { ...r, ...by.get(r.id) } : r) });
     run(() => store.mix(changes));
@@ -382,7 +382,7 @@ function vocalRows(app) {
     if (e.key === 'Escape') { e.preventDefault(); clearSearch(); search.blur(); }
     else if (e.key === 'Enter') {
       e.preventDefault();
-      if (!shown.length) return toast('No row matches');
+      if (!shown.length) return toast('Nincs ilyen sáv');
       select(shown[0].id);
       search.blur(); // so Space and the arrows work again
     }
@@ -401,10 +401,10 @@ function vocalRows(app) {
     if (li && !e.target.closest('button') && !e.shiftKey && !e.ctrlKey && !e.metaKey) rename(+li.dataset.id);
   });
   const download = row => run(async () => {
-    if (!entry(row.id)) throw Error('This row has nothing recorded yet');
+    if (!entry(row.id)) throw Error('Ezen a sávon még nincs felvétel');
     app.download(rowFile(state.rows.indexOf(row) + 1, row.name), await rec.rowData(track(row.id)), 'audio/wav');
   });
-  const saveSelected = () => current() ? download(current()) : toast('Add a row first');
+  const saveSelected = () => current() ? download(current()) : toast('Előbb adj hozzá egy sávot');
   card.addEventListener('click', e => {
     const b = e.target.closest('[data-card]'), row = current();
     if (!b || !row || !store) return;
@@ -414,9 +414,9 @@ function vocalRows(app) {
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
-  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected })); } catch (e) { toast('The browser could not store the rows'); } };
+  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected })); } catch (e) { toast('A böngésző nem tudta tárolni a sávokat'); } };
   const localStore = key => ({
-    label: 'Selected row', playText: 'Play',
+    label: 'Kijelölt sáv', playText: 'Lejátszás',
     add: () => persist(key), rename: () => persist(key), select: () => persist(key), mix: () => persist(key), clips: () => persist(key),
     remove: id => { persist(key); return rec.forget(id); },
     async bake(take, kept, flat) {
@@ -437,7 +437,7 @@ function vocalRows(app) {
     const takes = await rec.infos(!saved);
     if (song !== rec.song() || app.session()) return;
     // recordings made before there were rows get one each, the newest first
-    saved ||= { rows: [...takes].sort((a, b) => b.id - a.id).map((t, i) => ({ id: t.id, name: 'Row ' + (i + 1) })) };
+    saved ||= { rows: [...takes].sort((a, b) => b.id - a.id).map((t, i) => ({ id: t.id, name: (i + 1) + '. sáv' })) };
     store = localStore(key);
     set({ ...saved, takes });
     persist(key);

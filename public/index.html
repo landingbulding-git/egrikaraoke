@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hu">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -155,18 +155,18 @@ body:not(.is-producer) .in-session-only{display:none}
 <header id="top">
   <h1 id="songName">EgriKaraoke</h1>
   <nav class="tabs">
-    <details class="menu" id="sMenu"><summary>Setup</summary><div class="drop">
-      <label class="item" id="lbT">Upload lyrics (timed SRT / JSON)<input id="fT" type="file" accept=".srt,.json"></label>
-      <label class="item" id="lbA">Upload sound (MP3)<input id="fA" type="file" accept="audio/*,.mp3,.wav"></label>
-      <hr><button data-s="new">Create session from this song</button>
-      <button data-s="link" hidden>Copy the singer's invite link</button>
-      <button data-s="send" hidden>Send beat and lyrics again</button>
-      <button data-s="del" class="danger" hidden>Delete session</button>
+    <details class="menu" id="sMenu"><summary>Beállítás</summary><div class="drop">
+      <label class="item" id="lbT">Dalszöveg feltöltése (időzített SRT / JSON)<input id="fT" type="file" accept=".srt,.json"></label>
+      <label class="item" id="lbA">Zene feltöltése (MP3)<input id="fA" type="file" accept="audio/*,.mp3,.wav"></label>
+      <hr><button data-s="new">Munkamenet létrehozása ebből a dalból</button>
+      <button data-s="link" hidden>Az énekes meghívólinkjének másolása</button>
+      <button data-s="send" hidden>Alap és dalszöveg újraküldése</button>
+      <button data-s="del" class="danger" hidden>Munkamenet törlése</button>
     </div></details>
-    <button id="tabRec" type="button">Record</button>
-    <details class="menu" id="export"><summary>Export</summary><div class="drop">
-      <button id="dlRows">Download all rows (ZIP)</button><button id="dlVocals">Download vocals in one (WAV)</button><button id="dlRow">Download selected row (WAV)</button>
-      <hr><button id="sJ">Save JSON</button><button id="sS">Save SRT</button>
+    <button id="tabRec" type="button">Felvétel</button>
+    <details class="menu" id="export"><summary>Exportálás</summary><div class="drop">
+      <button id="dlRows">Minden sáv letöltése (ZIP)</button><button id="dlVocals">Ének egyben letöltése (WAV)</button><button id="dlRow">Kijelölt sáv letöltése (WAV)</button>
+      <hr><button id="sJ">JSON mentése</button><button id="sS">SRT mentése</button>
     </div></details>
   </nav>
   <span id="sStat" role="status"></span>
@@ -174,82 +174,82 @@ body:not(.is-producer) .in-session-only{display:none}
 
 <main id="stage">
   <canvas id="art" aria-hidden="true"></canvas>
-  <div id="mon"><div id="kara"></div><div class="msg" id="msg">Load the timed lyrics (SRT or JSON) and the MP3 in Setup, or drop them here.</div></div>
-  <nav class="rail" aria-label="Shortcuts to panels">
-    <button id="railRows" title="Show or hide the editor"><svg viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 15"/></svg></button>
-    <button id="railRec" title="Recording settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
-    <button id="railLink" class="in-session-only" title="Copy the singer's invite link"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></button>
-    <button id="railKeys" title="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17 10h.01M8 14h8"/></svg></button>
+  <div id="mon"><div id="kara"></div><div class="msg" id="msg">Töltsd be az időzített dalszöveget (SRT vagy JSON) és az MP3-at a Beállítás menüben, vagy húzd ide a fájlokat.</div></div>
+  <nav class="rail" aria-label="Panelek gyorsgombjai">
+    <button id="railRows" title="Szerkesztő megjelenítése vagy elrejtése"><svg viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 15"/></svg></button>
+    <button id="railRec" title="Felvételi beállítások"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="railLink" class="in-session-only" title="Az énekes meghívólinkjének másolása"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></button>
+    <button id="railKeys" title="Billentyűparancsok"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17 10h.01M8 14h8"/></svg></button>
   </nav>
   <div id="keys" hidden>
-    <b>Space</b><span>Play or pause</span><b>← →</b><span>Back or forward 5 s</span><b>↑ ↓</b><span>Previous or next row</span><b>+ −</b><span>Zoom</span><b>Ctrl + wheel</b><span>Zoom at the pointer</span>
-    <b>Q</b><span>Delete left</span><b>S</b><span>Split</span><b>W</b><span>Delete right</span><b>Delete</b><span>Delete the selected piece</span><b>Ctrl + Z</b><span>Undo</span><b>Ctrl + A</b><span>Select all rows</span><b>Esc</b><span>Pause, or clear the selection</span>
+    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Ctrl + görgő</b><span>Nagyítás az egérnél</span>
+    <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölt darab törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
   </div>
   <div id="cards">
     <section class="card" id="cardRow">
-      <h3><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/></svg><span>Selected row</span><small id="cardRowName"></small><svg class="fold" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></h3>
+      <h3><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/></svg><span>Kijelölt sáv</span><small id="cardRowName"></small><svg class="fold" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></h3>
       <div class="body"><div class="r-row" id="rowCard"></div></div>
     </section>
     <section class="card" id="cardRec">
-      <h3><svg viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Recording</span><small id="cardDelay" class="producer-side"></small><svg class="fold" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></h3>
+      <h3><svg viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Felvétel</span><small id="cardDelay" class="producer-side"></small><svg class="fold" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></h3>
       <div class="body"><div class="r-body">
-        <button data-a="mic" class="singer-side">Turn on microphone</button>
-        <select class="r-mic singer-side" aria-label="Microphone" hidden></select>
+        <button data-a="mic" class="singer-side">Mikrofon bekapcsolása</button>
+        <select class="r-mic singer-side" aria-label="Mikrofon" hidden></select>
         <div class="r-meter singer-side" aria-hidden="true"><i></i></div>
-        <label class="r-check singer-side"><input type="checkbox" class="r-phones"> I'm wearing wired headphones</label>
-        <label class="producer-side">Delay correction <span><input type="number" class="r-delay" min="0" max="600" step="1"> ms</span></label>
-        <button data-a="cal" class="producer-side">Measure delay</button>
-        <small class="producer-side">To measure, one headphone is held against the singer's microphone. Then press the button.</small>
+        <label class="r-check singer-side"><input type="checkbox" class="r-phones"> Vezetékes fejhallgató van rajtam</label>
+        <label class="producer-side">Késleltetés-korrekció <span><input type="number" class="r-delay" min="0" max="600" step="1"> ms</span></label>
+        <button data-a="cal" class="producer-side">Késleltetés mérése</button>
+        <small class="producer-side">Méréshez az énekes tartsa az egyik fülhallgatót a mikrofonjához, majd nyomd meg a gombot.</small>
       </div></div>
     </section>
     <section class="card" id="cardLyrics">
-      <h3><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span>Lyrics</span><small id="cardSong"></small><svg class="fold" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></h3>
-      <div class="body"><div class="pills"><label class="pill" for="fT">Upload a lyrics file</label><button class="pill in-session-only" id="cardSend">Send to the singer</button></div></div>
+      <h3><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span>Dalszöveg</span><small id="cardSong"></small><svg class="fold" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></h3>
+      <div class="body"><div class="pills"><label class="pill" for="fT">Dalszövegfájl feltöltése</label><button class="pill in-session-only" id="cardSend">Küldés az énekesnek</button></div></div>
     </section>
   </div>
 </main>
 <div id="mini"></div>
 
 <div id="under">
-  <div class="seg" id="views"><button data-v="video">Video</button><button data-v="split">Split</button><button data-v="editor">Editor</button></div>
+  <div class="seg" id="views"><button data-v="video">Videó</button><button data-v="split">Osztott</button><button data-v="editor">Szerkesztő</button></div>
   <div id="rec"><b id="rowName"></b><p class="r-status" role="status"></p></div>
 </div>
-<input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
+<input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Pozíció a dalban">
 <div id="bar">
   <div id="clock"><span id="clockNow">0:00.00</span> <span id="clockDur"></span></div>
   <div class="transport">
-    <button id="toStart" title="To the start"><svg class="solid" viewBox="0 0 24 24"><path d="M7 6v12M19 6l-9 6 9 6z"/></svg></button>
-    <button id="back5" title="Back 5 seconds (←)"><svg class="solid" viewBox="0 0 24 24"><path d="M11 7l-7 5 7 5zM20 7l-7 5 7 5z"/></svg></button>
-    <button id="play" title="Play (Space)" aria-label="Play"><svg class="solid i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><svg class="solid i-pause" viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z"/></svg></button>
-    <button class="r-rec producer-side" data-a="rec" title="Record" aria-label="Record"><i></i></button>
-    <button id="fwd5" title="Forward 5 seconds (→)"><svg class="solid" viewBox="0 0 24 24"><path d="M4 7l7 5-7 5zM13 7l7 5-7 5z"/></svg></button>
-    <select id="rate" class="producer-side" aria-label="Speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
+    <button id="toStart" title="Az elejére"><svg class="solid" viewBox="0 0 24 24"><path d="M7 6v12M19 6l-9 6 9 6z"/></svg></button>
+    <button id="back5" title="5 másodperc vissza (←)"><svg class="solid" viewBox="0 0 24 24"><path d="M11 7l-7 5 7 5zM20 7l-7 5 7 5z"/></svg></button>
+    <button id="play" title="Lejátszás (Szóköz)" aria-label="Lejátszás"><svg class="solid i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><svg class="solid i-pause" viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z"/></svg></button>
+    <button class="r-rec producer-side" data-a="rec" title="Felvétel" aria-label="Felvétel"><i></i></button>
+    <button id="fwd5" title="5 másodperc előre (→)"><svg class="solid" viewBox="0 0 24 24"><path d="M4 7l7 5-7 5zM13 7l7 5-7 5z"/></svg></button>
+    <select id="rate" class="producer-side" aria-label="Sebesség"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
   </div>
   <div class="actions producer-side">
-    <button id="addRow2" title="Add a row"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
-    <button id="openExport" title="Export"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg></button>
-    <div class="ab" role="group" aria-label="What Play lets you hear"><button id="hearBeat" class="on" title="Play the beat">Beat</button><button id="hearVocals" title="Play the beat with the vocals that aren't muted. In a session the singer hears them too">+ Vocals</button></div>
+    <button id="addRow2" title="Sáv hozzáadása"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
+    <button id="openExport" title="Exportálás"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg></button>
+    <div class="ab" role="group" aria-label="Mit játsszon le"><button id="hearBeat" class="on" title="Az alap lejátszása">Alap</button><button id="hearVocals" title="Az alap lejátszása a nem némított énekkel. Munkamenetben az énekes is hallja">+ Ének</button></div>
   </div>
 </div>
 
-<div id="grip" role="separator" aria-orientation="horizontal" title="Drag to resize the editor"></div>
+<div id="grip" role="separator" aria-orientation="horizontal" title="Húzd a szerkesztő átméretezéséhez"></div>
 <div id="panel">
   <div class="tl-head">
-    <div class="edits" style="display:contents" role="group" aria-label="Edit the selected rows">
-      <button id="cutLeft" title="Delete everything left of the playhead (Q)"><svg viewBox="0 0 24 24"><path d="M4 5v14M20 12H9M13 8l-4 4 4 4"/></svg>Delete left</button>
-      <button id="cutSplit" title="Split at the playhead (S)"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8H4v8h3M17 8h3v8h-3"/></svg>Split</button>
-      <button id="cutRight" title="Delete everything right of the playhead (W)"><svg viewBox="0 0 24 24"><path d="M20 5v14M4 12h11M11 8l4 4-4 4"/></svg>Delete right</button>
-      <button id="cutPiece" title="Delete the selected piece (Delete)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Delete piece</button>
+    <div class="edits" style="display:contents" role="group" aria-label="Kijelölt sávok szerkesztése">
+      <button id="cutLeft" title="Minden törlése a lejátszófejtől balra (Q)"><svg viewBox="0 0 24 24"><path d="M4 5v14M20 12H9M13 8l-4 4 4 4"/></svg>Törlés balra</button>
+      <button id="cutSplit" title="Kettévágás a lejátszófejnél (S)"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8H4v8h3M17 8h3v8h-3"/></svg>Kettévágás</button>
+      <button id="cutRight" title="Minden törlése a lejátszófejtől jobbra (W)"><svg viewBox="0 0 24 24"><path d="M20 5v14M4 12h11M11 8l4 4-4 4"/></svg>Törlés jobbra</button>
+      <button id="cutPiece" title="Kijelölt darab törlése (Delete)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Darab törlése</button>
       <span class="sep"></span>
-      <button id="undo" title="Undo (Ctrl/⌘ + Z)"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-2"/></svg>Undo</button>
-      <button id="selectAll" title="Select all rows (Ctrl/⌘ + A)">Select all</button>
-      <button id="muteAll">Mute all</button>
+      <button id="undo" title="Visszavonás (Ctrl/⌘ + Z)"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-2"/></svg>Visszavonás</button>
+      <button id="selectAll" title="Minden sáv kijelölése (Ctrl/⌘ + A)">Mind kijelölése</button>
+      <button id="muteAll">Mind némítása</button>
     </div>
-    <button id="zo" title="Zoom out (−)" aria-label="Zoom out">−</button><button id="zi" title="Zoom in (+)" aria-label="Zoom in">+</button>
+    <button id="zo" title="Kicsinyítés (−)" aria-label="Kicsinyítés">−</button><button id="zi" title="Nagyítás (+)" aria-label="Nagyítás">+</button>
   </div>
   <div id="area">
-    <div id="side"><div class="side-beat"><div>Beat<button class="pill" id="addRow">+ Row</button></div><input id="rowSearch" type="search" placeholder="Search rows" aria-label="Search rows by name" autocomplete="off"></div><ul id="rowList" aria-label="Vocal rows"></ul></div>
-    <div id="tl" title="Click to jump · drag a piece of a row to move it · ⌘/Ctrl + wheel to zoom"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
+    <div id="side"><div class="side-beat"><div>Alap<button class="pill" id="addRow">+ Sáv</button></div><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
+    <div id="tl" title="Kattints az ugráshoz · húzz egy darabot az áthelyezéshez · ⌘/Ctrl + görgő a nagyításhoz"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -288,21 +288,21 @@ const toSrt=()=>{const f=t=>{const ms=Math.round(t*1000);return[Math.floor(ms/36
   return toJson().lines.map((l,i)=>`${i+1}\n${f(l.start)} --> ${f(l.end)}\n${l.words.map(w=>w.text).join(' ')}\n`).join('\n')};
 const LYRICS=/\.(srt|json)$/i;
 function useLyrics(data,title){D=data;name=title;$('lbT').classList.add('ok');ready();build();session?.songChanged()}
-async function loadText(f){if(!LYRICS.test(f.name))return toast('Lyrics must be a timed SRT or JSON file');
+async function loadText(f){if(!LYRICS.test(f.name))return toast('A dalszöveg időzített SRT- vagy JSON-fájl legyen');
   let data;
   try{const txt=await f.text();
     if(/\.json$/i.test(f.name)){const j=JSON.parse(txt);data={artist:j.artist||'',title:j.title||'',...fromJson(j)}}
     else data={artist:'',title:'',...fromSrt(parseSrt(txt))}}
-  catch(e){return toast('Could not read that file')}
-  if(!data.words.length)return toast('No lyrics found in that file');
+  catch(e){return toast('A fájlt nem sikerült beolvasni')}
+  if(!data.words.length)return toast('Nincs dalszöveg a fájlban');
   useLyrics(data,f.name.replace(/(\.words|\.synced)?\.[^.]+$/i,''))}
 async function loadAudio(f){audioFile=f;au.src=URL.createObjectURL(f);rec.open();if(!session?.id())rows.openLocal();$('lbA').classList.add('ok');ready();session?.songChanged();
   try{const ac=new AudioContext();const buf=await ac.decodeAudioData(await f.arrayBuffer());dur=buf.duration;const ch=buf.getChannelData(0),per=Math.floor(buf.sampleRate/200),n=Math.floor(ch.length/per);
-    peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();build()}catch(e){toast('Could not draw the waveform for this file')}}
-const ready=()=>{$('msg').hidden=!!(au.src&&D.words.length);if(!au.src&&D.words.length)$('msg').textContent='Now load the MP3.'};
+    peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();build()}catch(e){toast('A fájl hullámformáját nem sikerült megrajzolni')}}
+const ready=()=>{$('msg').hidden=!!(au.src&&D.words.length);if(!au.src&&D.words.length)$('msg').textContent='Most töltsd be az MP3-at.'};
 $('fT').onchange=e=>e.target.files[0]&&loadText(e.target.files[0]);$('fA').onchange=e=>e.target.files[0]&&loadAudio(e.target.files[0]);
 document.addEventListener('dragover',e=>e.preventDefault());
-document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())return;for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(f.type.startsWith('audio/')||/\.(mp3|wav)$/i.test(f.name))loadAudio(f);else toast('That file type is not supported')}});
+document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())return;for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(f.type.startsWith('audio/')||/\.(mp3|wav)$/i.test(f.name))loadAudio(f);else toast('Ez a fájltípus nem támogatott')}});
 
 /* ---------- waveform ---------- */
 const X=t=>t*pps;
@@ -396,10 +396,10 @@ const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^
 $('dlRows').onclick=exporting.allRows;$('dlVocals').onclick=exporting.vocals;
 $('muteAll').onclick=e=>{e.target.blur();rows.toggleAll()};
 // edits happen at the playhead. Anything that is playing from the rows stops there first
-const edit=kind=>{if(rowsLocked())return toast('Pause the recording first');if(rec.busy())rec.stop();rows.edit(kind,au.currentTime)};
+const edit=kind=>{if(rowsLocked())return toast('Előbb szüneteltesd a felvételt');if(rec.busy())rec.stop();rows.edit(kind,au.currentTime)};
 for(const[id,kind]of[['cutLeft','left'],['cutSplit','split'],['cutRight','right']])$(id).onclick=e=>{e.currentTarget.blur();edit(kind)};
 $('undo').onclick=e=>{e.target.blur();rows.undo()};
-const removePiece=()=>{if(rowsLocked())return toast('Pause the recording first');if(rec.busy())rec.stop();rows.removePiece()};
+const removePiece=()=>{if(rowsLocked())return toast('Előbb szüneteltesd a felvételt');if(rec.busy())rec.stop();rows.removePiece()};
 $('cutPiece').onclick=e=>{e.currentTarget.blur();removePiece()};
 $('selectAll').onclick=e=>{e.target.blur();rows.toggleSelectAll()};
 // focus is dropped after seeking so Space keeps playing the song
@@ -413,13 +413,13 @@ function hear(on){hearVocals=on;$('hearVocals').classList.toggle('on',on);$('hea
 $('hearBeat').onclick=()=>hear(false);$('hearVocals').onclick=()=>hear(true);
 const playPause=()=>{
   if(hearVocals&&!session?.singer()&&!session?.recording()&&(rec.mixing()||(au.paused&&!rec.busy()))){
-    if(!au.src)return toast('Load the MP3 first');
+    if(!au.src)return toast('Előbb töltsd be az MP3-at');
     if(!rec.mixing()&&session&&!session.beforeMix())return;
     return rec.mix()}
-  if(session?.playPause())return;if(rec.busy())return rec.stop();if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
+  if(session?.playPause())return;if(rec.busy())return rec.stop();if(!au.src)return toast('Előbb töltsd be az MP3-at');au.paused?au.play().catch(()=>{}):au.pause()};
 // jumps in the song. Vocals that were playing carry on from there
 const now=()=>rec.time()??(au.currentTime||0);
-function jump(t){if(rowsLocked())return toast('Pause the recording first');const mixing=rec.mixing(),again=mixing&&!session?.singer();if(mixing)rec.stop();au.currentTime=Math.max(0,t);if(again)rec.mix();else session?.seek()}
+function jump(t){if(rowsLocked())return toast('Előbb szüneteltesd a felvételt');const mixing=rec.mixing(),again=mixing&&!session?.singer();if(mixing)rec.stop();au.currentTime=Math.max(0,t);if(again)rec.mix();else session?.seek()}
 $('toStart').onclick=()=>jump(0);$('back5').onclick=()=>jump(now()-5);$('fwd5').onclick=()=>jump(now()+5);
 $('play').onclick=playPause;
 $('rate').onchange=e=>au.playbackRate=+e.target.value;
@@ -486,12 +486,12 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus()});
 
 /* ---------- save ---------- */
 let dl=null;(async()=>{try{dl=window.claude&&await window.claude.use('downloads')}catch(e){}})();
-const saveFile=(fn,data,type)=>D.words.length?download(fn,data,type):toast('Load the lyrics first');
+const saveFile=(fn,data,type)=>D.words.length?download(fn,data,type):toast('Előbb töltsd be a dalszöveget');
 async function download(fn,data,type){
-  if(dl){try{await dl.save({filename:fn,data});toast('Saved '+fn)}catch(e){toast('Save was declined')}return}
+  if(dl){try{await dl.save({filename:fn,data});toast('Elmentve: '+fn)}catch(e){toast('A mentést elutasították')}return}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=fn;a.click()}
-$('sJ').onclick=()=>saveFile((name||'lyrics')+'.words.json',JSON.stringify(toJson(),null,1),'application/json');
-$('sS').onclick=()=>saveFile((name||'lyrics')+'.synced.srt',toSrt(),'text/plain');
+$('sJ').onclick=()=>saveFile((name||'dalszöveg')+'.words.json',JSON.stringify(toJson(),null,1),'application/json');
+$('sS').onclick=()=>saveFile((name||'dalszöveg')+'.synced.srt',toSrt(),'text/plain');
 
 /* ---------- loop ---------- */
 let shownT=-1;
@@ -500,9 +500,9 @@ const put=(id,text)=>{const e=$(id);if(e.textContent!==text)e.textContent=text};
   put('clockNow',fmt(t));put('clockDur',dur?'/ '+fmt(dur):'');$('ph').style.left=X(t)+'px';
   drawKara(D.words,lineOf,t);drawMini(D.words,lineOf,t);
   const seek=$('kSeek');seek.max=dur||total();if(document.activeElement!==seek)seek.value=t;seek.style.setProperty('--p',(100*seek.value/seek.max||0)+'%');
-  const going=rec.busy()||!au.paused,play=$('play');play.classList.toggle('on',going);play.setAttribute('aria-label',going?'Pause':'Play');play.disabled=!!session?.singer()&&rec.holding();
-  put('songName',song||'EgriKaraoke');put('cardSong',name||'None loaded');put('cardRowName',row||'None');
-  put('rowName',row||(session?.singer()?'Waiting for a row':'No row yet'));
+  const going=rec.busy()||!au.paused,play=$('play');play.classList.toggle('on',going);play.setAttribute('aria-label',going?'Szünet':'Lejátszás');play.disabled=!!session?.singer()&&rec.holding();
+  put('songName',song||'EgriKaraoke');put('cardSong',name||'Nincs betöltve');put('cardRowName',row||'Nincs');
+  put('rowName',row||(session?.singer()?'Várakozás egy sávra':'Még nincs sáv'));
   const late=document.querySelector('.r-delay').value;put('cardDelay',late===''?'':late+' ms');
   // the waveform follows the playhead when it moves, and can be scrolled freely when it doesn't
   if(t!==shownT&&!scrubbing){shownT=t;const x=X(t)-tl.scrollLeft;if(x>tl.clientWidth*.8||x<0)tl.scrollLeft=X(t)-tl.clientWidth*.2}

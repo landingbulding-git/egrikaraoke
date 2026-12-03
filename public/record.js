@@ -189,7 +189,7 @@ function recorder(el, app) {
       held.delete(t.id);
     } catch (e) {
       held.set(t.id, t);
-      app.toast('The browser could not store this recording. Download it before closing the page.');
+      app.toast('A böngésző nem tudta tárolni a felvételt. Töltsd le, mielőtt bezárod az oldalt.');
     }
   }
   // a recording changed on this computer: store it, show it, and send it to the session
@@ -233,7 +233,7 @@ function recorder(el, app) {
   const buttons = phase => {
     const on = phase === 'rec';
     recBtn.classList.toggle('on', on);
-    recBtn.title = on ? 'Pause the recording' : 'Record';
+    recBtn.title = on ? 'Felvétel szüneteltetése' : 'Felvétel';
     recBtn.setAttribute('aria-label', recBtn.title);
   };
   function set(s, msg = '') {
@@ -282,7 +282,7 @@ function recorder(el, app) {
     micOff();
     stream = next;
     const track = stream.getAudioTracks()[0];
-    track.onended = () => { app.toast('The microphone was disconnected'); pause(); micOff(); };
+    track.onended = () => { app.toast('A mikrofon lecsatlakozott'); pause(); micOff(); };
     src = ctx.createMediaStreamSource(stream);
     tap = new AudioWorkletNode(ctx, 'tap', { channelCount: 1, channelCountMode: 'explicit' });
     tap.port.onmessage = ({ data }) => {
@@ -293,7 +293,7 @@ function recorder(el, app) {
     const now = track.getSettings();
     if (stored('karaoke-delay') === null) delayIn.value = delay(((ctx.outputLatency || ctx.baseLatency || 0) + (now.latency || 0)) * 1000);
     const mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-    micSel.replaceChildren(...mics.map((d, i) => new Option(d.label || 'Microphone ' + (i + 1), d.deviceId, false, d.deviceId === now.deviceId)));
+    micSel.replaceChildren(...mics.map((d, i) => new Option(d.label || (i + 1) + '. mikrofon', d.deviceId, false, d.deviceId === now.deviceId)));
     micSel.hidden = false; q('[data-a=mic]').hidden = true;
     if (now.deviceId) store('karaoke-mic', now.deviceId);
     warm();
@@ -310,7 +310,7 @@ function recorder(el, app) {
   const songKey = f => f ? f.name + ':' + f.size : '';
   async function loadBeat() {
     const f = app.file();
-    if (!f) throw Error('Load the beat first');
+    if (!f) throw Error('Előbb töltsd be az alapot');
     await audio();
     if (beat?.file !== f) {
       const ready = f.arrayBuffer().then(data => ctx.decodeAudioData(data));
@@ -339,7 +339,7 @@ function recorder(el, app) {
     t0 = frameAfter(session() ? SHARED_START : START);
     capture = [];
     play(buffer, t0, from).onended = () => pause();
-    set('rec', '● Recording');
+    set('rec', '● Felvétel');
   }
   // the song position coming out of the headphones now
   const hearing = () => Math.max(from, from + ctx.currentTime - (ctx.outputLatency || 0) - t0);
@@ -349,7 +349,7 @@ function recorder(el, app) {
     const local = await mine(id);
     const shared = await app.shared?.().catch(() => null);
     if (!shared) return local;
-    if (!shared.rows.some(r => r.id === id)) throw Error('This row was deleted');
+    if (!shared.rows.some(r => r.id === id)) throw Error('Ezt a sávot törölték');
     const entry = shared.takes.find(t => t.id === id);
     if (!entry || (local && (!local.sent || local.v === entry.v))) return local;
     const file = await ctx.decodeAudioData(await app.fetchShared(id));
@@ -365,20 +365,20 @@ function recorder(el, app) {
 
   // records into a row from wherever the song is
   async function record(at, row) {
-    if (!phones.checked) { app.needSetup?.(); throw Error('Put on wired headphones and tick the box first'); }
+    if (!phones.checked) { app.needSetup?.(); throw Error('Előbb vedd fel a vezetékes fejhallgatót, és pipáld ki a négyzetet'); }
     const id = row ?? app.row?.();
-    if (!id) throw Error(session() ? 'The producer has to add a row first' : 'Add a row first');
+    if (!id) throw Error(session() ? 'A producernek előbb hozzá kell adnia egy sávot' : 'Előbb adj hozzá egy sávot');
     app.pause();
     const start = Math.max(0, at ?? app.position());
     app.seek(start); // the lyrics show that place while getting ready
-    set('busy', 'Getting ready…');
+    set('busy', 'Előkészítés…');
     await delaying;
     if (!session()) await app.bake?.(id); // in a session the producer's computer has done it
     if (!stream) await micOn();
     const buffer = await loadBeat();
     const found = await current(id);
     if (state !== 'busy') return; // cancelled while getting ready
-    if (start >= buffer.duration - 1) throw Error('Move back from the end of the song, then record');
+    if (start >= buffer.duration - 1) throw Error('Lépj vissza a dal végéről, aztán indítsd a felvételt');
     tk = found || { id, song, from: start, rate: RATE, delay: delay(stored('karaoke-delay') ?? delayIn.value), clipped: false, raw: null, session: session() };
     delayIn.value = tk.delay;
     clipped = false;
@@ -401,15 +401,15 @@ function recorder(el, app) {
   function pause() {
     if (state !== 'rec') return;
     silence();
-    if (ctx.currentTime <= t0) { capture = null; tk = null; stopped = from; app.seek(from); return set('idle', 'Cancelled'); }
+    if (ctx.currentTime <= t0) { capture = null; tk = null; stopped = from; app.seek(from); return set('idle', 'Megszakítva'); }
     until = from + ctx.currentTime - t0;
     stopped = hearing(); // the playhead stays where it was
     app.seek(stopped);
-    set('pausing', 'Saving…');
+    set('pausing', 'Mentés…');
     // the last words are still on their way in, because of the delay
     timer = setTimeout(() => {
       if (commit()) return save();
-      tk = null; set('idle', 'Nothing was recorded. Check the microphone.');
+      tk = null; set('idle', 'Nem került semmi a felvételre. Ellenőrizd a mikrofont.');
     }, TAIL * 1000);
   }
 
@@ -418,7 +418,7 @@ function recorder(el, app) {
     if (state === 'rec') return pause();
     if (state === 'busy') { silence(); return set('idle'); }
     if (state === 'play') { const at = hearing(); app.seek(at); silence(); set('idle'); return rowChanged(); }
-    if (state === 'cal') { silence(); capture = null; set('idle', 'Measurement cancelled'); return app.measured?.('Measurement cancelled'); }
+    if (state === 'cal') { silence(); capture = null; set('idle', 'A mérés megszakítva'); return app.measured?.('A mérés megszakítva'); }
   }
 
   async function save() {
@@ -429,15 +429,15 @@ function recorder(el, app) {
     take.fresh = [...(take.fresh || []), sung];
     await changedHere(take);
     tk = null;
-    set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : session() ? 'Saved.' : 'Saved. Record carries on from where the song is.');
+    set('idle', clipped ? 'Elmentve, de túl hangos volt a bemenet. Vedd lejjebb a mikrofont.' : session() ? 'Elmentve.' : 'Elmentve. A felvétel onnan folytatódik, ahol a dal tart.');
     announce(take, sung);
   }
 
   // plays a row recorded on this computer, with the beat
   async function listen(id) {
-    set('busy', 'Loading…');
+    set('busy', 'Betöltés…');
     const take = await mine(id);
-    if (!take) throw Error('This row has nothing recorded yet');
+    if (!take) throw Error('Ezen a sávon még nincs felvétel');
     const buffer = await loadBeat();
     if (state !== 'busy') return;
     app.pause();
@@ -446,16 +446,16 @@ function recorder(el, app) {
     const n = play(bufferOf(row.samples, take.rate), t0, 0);
     play(buffer, t0, from);
     n.onended = () => stop();
-    set('play', 'Playing the row');
+    set('play', 'A sáv lejátszása');
   }
 
   // a row from the shared session. entry: {from, trimmed}; due(): seconds until both computers begin
   let asked = 0;
   async function listenShared(fetchData, entry, due) {
     if (state === 'play' || state === 'busy') stop();
-    if (state !== 'idle') return app.toast('Pause first');
+    if (state !== 'idle') return app.toast('Előbb állítsd meg');
     const mineNow = ++asked;
-    set('busy', 'Loading…');
+    set('busy', 'Betöltés…');
     const buffer = await loadBeat();
     const file = await ctx.decodeAudioData(await fetchData());
     if (state !== 'busy' || mineNow !== asked) return;
@@ -467,7 +467,7 @@ function recorder(el, app) {
     if (inFile >= voice.duration) return set('idle');
     play(voice, t0, inFile).onended = () => stop();
     play(buffer, t0, from);
-    set('play', 'Playing the row');
+    set('play', 'A sáv lejátszása');
   }
 
   /* ---------- the song with the vocals ---------- */
@@ -489,7 +489,7 @@ function recorder(el, app) {
       return { buffer, at: track.trimmed ? track.from : 0 };
     }
     const t = await mine(track.id), samples = t && voiced(t);
-    if (!samples?.length) throw Error('This row could not be read');
+    if (!samples?.length) throw Error('Ezt a sávot nem sikerült beolvasni');
     return { buffer: bufferOf(samples, t.rate), at: t.from };
   }
   // kept until the row is recorded again, so playing a second time starts at once
@@ -515,7 +515,7 @@ function recorder(el, app) {
 
   // link: ties this playback to the other computer's. start() gives the seconds until both begin, ended() stops the other
   async function playMix(link) {
-    set('busy', 'Loading…');
+    set('busy', 'Betöltés…');
     const m = mix = { out: null, rows: new Map(), link: link || app.together?.() };
     const buffer = await loadBeat();
     const tracks = app.tracks(), wanted = tracks.filter(t => t.audible), loaded = new Map();
@@ -526,7 +526,7 @@ function recorder(el, app) {
       while (next < wanted.length && mix === m) {
         const t = wanted[next++];
         try { loaded.set(t.id, await clipFor(t)); } catch (e) {}
-        if (mix === m) status.textContent = `Loading vocals ${++done} of ${wanted.length}…`;
+        if (mix === m) status.textContent = `Ének betöltése: ${++done} / ${wanted.length}…`;
       }
     }));
     if (mix !== m) return; // cancelled while loading
@@ -535,7 +535,7 @@ function recorder(el, app) {
     const begin = position < buffer.duration - .1 ? position : 0;
     let wait = .15;
     if (m.link) {
-      status.textContent = 'Waiting for the other computer…';
+      status.textContent = 'Várakozás a másik számítógépre…';
       wait = await m.link.start();
       if (mix !== m) return;
     }
@@ -549,7 +549,7 @@ function recorder(el, app) {
     play(buffer, t0, from, m.out).onended = () => stop();
     for (const [id, clip] of loaded) join(id, clip, true);
     const missing = wanted.length - loaded.size;
-    set('play', missing ? `Playing. ${missing} of ${wanted.length} rows could not be loaded.` : 'Playing with the vocals');
+    set('play', missing ? `Lejátszás. ${wanted.length} sávból ${missing} nem töltődött be.` : 'Lejátszás énekkel');
     mixChanged(); // something may have been muted while it was loading
   }
 
@@ -562,7 +562,7 @@ function recorder(el, app) {
     for (const t of tracks) {
       if (!t.audible || m.rows.has(t.id)) continue;
       m.rows.set(t.id, null); // on its way
-      clipFor(t).then(clip => { if (mix === m) { join(t.id, clip, true); mixChanged(); } }).catch(() => { if (mix === m) app.toast('A row could not be loaded'); });
+      clipFor(t).then(clip => { if (mix === m) { join(t.id, clip, true); mixChanged(); } }).catch(() => { if (mix === m) app.toast('Egy sávot nem sikerült betölteni'); });
     }
   }
 
@@ -570,23 +570,23 @@ function recorder(el, app) {
   let measurement = 0;
   async function calibrate(count = 0) {
     const run = ++measurement, cancelled = () => state !== 'cal' || run !== measurement;
-    set('cal', 'Getting ready…');
+    set('cal', 'Előkészítés…');
     if (!stream) await micOn();
     for (let s = count; s > 0 && !cancelled(); s--) {
-      status.textContent = `Measuring the delay: hold one headphone against the microphone… ${s}`;
+      status.textContent = `Késleltetés mérése: tartsd az egyik fülhallgatót a mikrofonhoz… ${s}`;
       await new Promise(ok => setTimeout(ok, 1000));
     }
     if (cancelled()) return;
     app.pause();
     t0 = frameAfter(.5); capture = [];
     for (let k = 0; k < CLICKS; k++) click(t0 + k * EVERY, 1);
-    status.textContent = 'Measuring, stay quiet…';
+    status.textContent = 'Mérés folyik, maradj csendben…';
     const finish = msg => { set('idle', msg); app.measured?.(msg); };
     timer = setTimeout(() => {
       const ms = measureDelay(assemble(capture, Math.round((t0 - QUIET) * ctx.sampleRate)), ctx.sampleRate);
       capture = null; silence();
-      if (ms === null) return finish("Couldn't hear the clicks clearly. Hold the headphone closer to the microphone and try again.");
-      setDelay(ms).then(() => finish(`Measured ${ms} ms. The vocal uses it.`), e => finish(e.message));
+      if (ms === null) return finish('A kattanások nem hallatszottak tisztán. Tartsd közelebb a fülhallgatót a mikrofonhoz, és próbáld újra.');
+      setDelay(ms).then(() => finish(`Mért érték: ${ms} ms. Az ének már ezzel szól.`), e => finish(e.message));
     }, (.5 + CLICKS * EVERY + .5) * 1000);
   }
 
@@ -626,7 +626,7 @@ function recorder(el, app) {
       return padWav(encodeWav(row.samples, file.sampleRate), row.at);
     }
     const t = await mine(track.id);
-    if (!t) throw Error('This row could not be read');
+    if (!t) throw Error('Ezt a sávot nem sikerült beolvasni');
     return encodeWav(arranged(alignTake(t.raw, t.rate, t.from, t.delay), t.rate, 0, track.regions).samples, t.rate);
   }
   // before recording over moved pieces, a row's audio is rewritten with them in place
@@ -637,7 +637,7 @@ function recorder(el, app) {
   }
   async function rearrangeLocal(id, regions) {
     const t = await mine(id);
-    if (!t) throw Error('This row could not be read');
+    if (!t) throw Error('Ezt a sávot nem sikerült beolvasni');
     const row = flattened(voiced(t), t.rate, t.from, regions), late = Math.round(t.delay / 1000 * t.rate);
     t.raw = new Float32Array(late + row.samples.length);
     t.raw.set(row.samples, late);
@@ -663,8 +663,8 @@ function recorder(el, app) {
     return envelope(file.getChannelData(0), file.sampleRate, 0);
   }
 
-  const explain = e => e.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it in the address bar and try again.'
-    : e.name === 'NotFoundError' ? 'No microphone found. Connect one and try again.' : e.message;
+  const explain = e => e.name === 'NotAllowedError' ? 'A mikrofon-hozzáférés le van tiltva. Engedélyezd a címsorban, és próbáld újra.'
+    : e.name === 'NotFoundError' ? 'Nem található mikrofon. Csatlakoztass egyet, és próbáld újra.' : e.message;
   const fail = e => { silence(); capture = null; tk = null; set('idle', explain(e)); };
   const run = f => Promise.resolve().then(f).catch(fail);
 
@@ -678,8 +678,8 @@ function recorder(el, app) {
       if (mix) stop(); // recording starts from where the vocals had got to
       return state === 'idle' ? run(() => record()) : stop();
     }
-    if (state !== 'idle') return app.toast('Pause first');
-    if (a === 'mic') run(async () => { await micOn(); set('idle', 'Microphone is on'); });
+    if (state !== 'idle') return app.toast('Előbb állítsd meg');
+    if (a === 'mic') run(async () => { await micOn(); set('idle', 'A mikrofon be van kapcsolva'); });
     else if (a === 'cal' && !app.remoteCalibrate?.()) run(() => calibrate());
   });
   el.addEventListener('change', e => {
@@ -705,9 +705,9 @@ function recorder(el, app) {
   return {
     open, stop, rowChanged, mixChanged, infos, forget, rearrange, rearrangeLocal, rowData, vocalsData, peaksOf, load: get,
     // plays the song with the vocals, or pauses it
-    mix: link => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(() => playMix(link)); },
+    mix: link => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => playMix(link)); },
     mixing: () => !!mix,
-    listen: id => { if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(() => listen(id)); },
+    listen: id => { if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => listen(id)); },
     listenShared: (...a) => listenShared(...a).catch(fail),
     song: () => song,
     // the row being recorded into
@@ -721,7 +721,7 @@ function recorder(el, app) {
     // returns the reason when recording couldn't start
     record: async (at, row) => {
       if (state === 'play') stop();
-      if (state !== 'idle') return 'Still busy, try again in a moment';
+      if (state !== 'idle') return 'Még dolgozik, próbáld újra egy pillanat múlva';
       try { await record(at, row); return null; } catch (e) { fail(e); return status.textContent; }
     },
     // busy with something other than playing: recording, getting ready for it, or measuring
@@ -733,12 +733,12 @@ function recorder(el, app) {
     // asked for by the producer. Both return the reason when it couldn't be done
     applyDelay: async ms => {
       if (state === 'play') stop();
-      if (state !== 'idle') return 'Still busy, try again in a moment';
+      if (state !== 'idle') return 'Még dolgozik, próbáld újra egy pillanat múlva';
       try { await setDelay(ms); return null; } catch (e) { return explain(e); }
     },
     measure: async () => {
       if (state === 'play') stop();
-      if (state !== 'idle') return 'Still busy, try again in a moment';
+      if (state !== 'idle') return 'Még dolgozik, próbáld újra egy pillanat múlva';
       try { await calibrate(5); return null; } catch (e) { fail(e); return status.textContent; }
     },
     // the singer is recording, as seen from the producer's computer

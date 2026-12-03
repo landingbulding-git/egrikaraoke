@@ -23,7 +23,7 @@ function zipper(now = new Date()) {
       index.push(fields([4, 0x02014b50], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]), label);
       parts.push(header, label, body);
       offset += header.length + label.length + body.size;
-      if (offset > 4e9) throw Error('The ZIP would be larger than 4 GB');
+      if (offset > 4e9) throw Error('A ZIP-fájl nagyobb lenne 4 GB-nál');
     },
     finish() {
       const size = index.reduce((sum, p) => sum + p.length, 0), count = index.length / 2;
@@ -57,33 +57,33 @@ function mixer(frames, rate) {
 function downloads(app) {
   let working = false;
   async function run(job) {
-    if (working) return app.toast('Still preparing the last download');
+    if (working) return app.toast('Még készül az előző letöltés');
     working = true;
     try { await job(); }
     catch (e) { app.toast(e.message); }
     working = false;
   }
-  const naming = (i, tracks) => app.toast(`Preparing row ${i + 1} of ${tracks.length}…`);
+  const naming = (i, tracks) => app.toast(`Sáv előkészítése: ${i + 1} / ${tracks.length}…`);
   return {
     // every recorded row, muted or not, each starting where the song starts
     allRows: () => run(async () => {
       const tracks = app.rows.tracks();
-      if (!tracks.length) throw Error('Nothing is recorded yet');
+      if (!tracks.length) throw Error('Még nincs felvétel');
       const zip = zipper();
       for (const [i, track] of tracks.entries()) {
         naming(i, tracks);
         try { await zip.add(track.file, await app.rec.rowData(track)); }
-        catch (e) { throw Error(`“${track.file}” could not be added: ${e.message}`); }
+        catch (e) { throw Error(`„${track.file}” nem került be: ${e.message}`); }
       }
-      app.download(`${app.name() || 'song'} rows.zip`, zip.finish(), 'application/zip');
+      app.download(`${app.name() || 'dal'} sávok.zip`, zip.finish(), 'application/zip');
     }),
     // the rows that are heard, together in one file without the beat
     vocals: () => run(async () => {
       const tracks = app.rows.tracks().filter(t => t.audible);
-      if (!tracks.length) throw Error('No recorded row is unmuted');
-      app.toast('Mixing the vocals…');
+      if (!tracks.length) throw Error('Minden felvett sáv némítva van');
+      app.toast('Ének keverése…');
       const data = await app.rec.vocalsData(tracks, i => naming(i, tracks));
-      app.download(`${app.name() || 'song'} vocals.wav`, data, 'audio/wav');
+      app.download(`${app.name() || 'dal'} ének.wav`, data, 'audio/wav');
     }),
   };
 }

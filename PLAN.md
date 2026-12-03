@@ -43,6 +43,8 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Vocals for both (2026-12-03):** "+ Vocals" plays on both computers in a session. Each downloads and mixes the rows itself; the producer's computer sends `mixload`, the singer's answers `mixready` once loaded, and `mixgo` sets the shared start time. Pause on either side sends `mixstop`. If the singer is busy or does not answer within 60 s, only the producer hears it. Checked with two stand-in pages in Node, not in a browser before deploying.
 
+**Hungarian (2026-12-03):** everything on screen and the server messages are in Hungarian only (informal address; row = sáv, beat = alap). UI labels quoted elsewhere in this plan are the earlier English ones. Rows already stored keep their names. Not tried in a browser before deploying.
+
 ## Multiple vocal rows (agreed 2026-12-03; all four steps built, not yet tested, also not with 150+ rows)
 
 A row is a separate vocal track with its own audio. Producers may need 150 or more.
