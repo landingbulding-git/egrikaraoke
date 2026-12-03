@@ -31,6 +31,8 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Removed on 2026-12-03:** "Fit with AI" (lyrics arrive already timed), background image/video upload, TSX video code preview and its comments panel.
 
+**Changed on 2026-12-03:** karaoke is now the only view, with a clickable, zoomable waveform under it. The word-timing editor, its preview and the untimed document imports are gone: lyrics must arrive timed, as SRT or JSON. "Create session" stays disabled until lyrics and audio are loaded. The phase 1 notes below describe the earlier two-view design.
+
 **API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
 
 **Run locally:** copy `.dev.vars.example` to `.dev.vars`, fill it in, then:
@@ -119,10 +121,10 @@ A 4-minute take is about 35 MB. Uploads go through the worker, which caps files 
 
 ## Code structure
 
-The app is in `public/`: `index.html` (editor), `karaoke.js`, `record.js` and `session.js`. The server is `worker/index.js`. Don't rewrite the editor.
+The app is in `public/`: `index.html` (page, lyric import, waveform), `karaoke.js`, `record.js` and `session.js`. The server is `worker/index.js`.
 
 ## Assumptions to confirm
 
 1. The singer controls playback and recording only.
 2. Singers don't join from a phone.
-3. The producer doesn't edit lyric timing live; they can resend the lyrics to the session.
+3. Lyric timing is fixed outside the app; the producer can resend corrected lyrics to the session.

@@ -11,7 +11,7 @@ function clockOffset(samples) {
   return best.server - (best.sent + best.received) / 2;
 }
 
-// app: { au, rec, toast, kara(), setKara(on), data(), setData(data,name), name(), file(), loadAudio(file), download(name,data,type), clock(t) }
+// app: { au, rec, toast, data(), setData(data,name), name(), file(), loadAudio(file), download(name,data,type), clock(t) }
 function sharedSession(app) {
   const { au, rec, toast } = app;
   const $ = id => document.getElementById(id);
@@ -22,8 +22,7 @@ function sharedSession(app) {
   const now = () => local() + offset;
   const base = () => '/api/sessions/' + id;
   const online = () => ws?.readyState === 1;
-  // the producer can leave karaoke to edit; the singer's commands then leave that screen alone
-  const shared = () => joined && online() && app.kara();
+  const shared = () => joined && online();
   const send = m => { if (online()) ws.send(JSON.stringify(m)); };
 
   async function api(path = '', options) {
@@ -45,6 +44,9 @@ function sharedSession(app) {
 
   function show() {
     menu.querySelectorAll('[data-s]').forEach(b => b.hidden = (b.dataset.s === 'new') === !!id);
+    const create = menu.querySelector('[data-s=new]');
+    create.disabled = !(app.file() && app.data().words.length);
+    create.title = create.disabled ? 'Upload the lyrics and the sound first' : '';
     if (!id || !joined) { status.textContent = ''; return; }
     status.textContent = !online() ? 'Reconnecting…'
       : !producer ? (peers.producer ? 'Producer is here' : 'Waiting for the producer')
@@ -155,11 +157,10 @@ function sharedSession(app) {
     else if (m.type === 'note') toast(String(m.text));
     else if (m.type === 'rec' && producer) {
       singerRec = m.on; recFrom = m.pos; show();
-      if (!app.kara()) return;
       rec.stop();
       m.on ? startAt(m.at, m.pos) : halt(m.pos);
     } else if (m.type === 'stop') rec.stop();
-    else if (!app.kara() || rec.recording()) return;
+    else if (rec.recording()) return;
     else if (m.type === 'play') { rec.stop(); startAt(m.at, m.pos); }
     else if (m.type === 'pause' || m.type === 'seek') { rec.stop(); halt(m.pos); }
     else if (m.type === 'listen') listen(m.take, m.at);
@@ -177,9 +178,7 @@ function sharedSession(app) {
   }
   async function load(s) {
     if (s.lyrics) {
-      const data = { ...s.lyrics };
-      delete data.draft;
-      app.setData(data, s.name, producer);
+      app.setData(s.lyrics, s.name);
     }
     if (s.beat) {
       const blob = await (await api('/beat')).blob(), old = app.file();
@@ -209,7 +208,6 @@ function sharedSession(app) {
     joined = true;
     document.body.classList.add('in-session', producer ? 'is-producer' : 'is-singer');
     $('rec').append(box);
-    app.setKara(true);
     connect();
     show();
     for (const take of await rec.pending(id).catch(() => [])) upload(take);
@@ -254,7 +252,6 @@ function sharedSession(app) {
     if (singerRec || rec.recording()) return toast('Stop the recording first');
     try {
       if (b.dataset.t === 'play') {
-        if (!app.kara()) app.setKara(true);
         const at = now() + LISTEN;
         send({ type: 'listen', take: takeId, at });
         await listen(takeId, at);
@@ -302,11 +299,12 @@ function sharedSession(app) {
       if (singerRec || rec.busy()) stopBoth();
       else if (!online() || !peers.singer) toast('The singer is not connected');
       else if (!singerReady) toast('The singer has to turn on the microphone and tick the headphones box first');
-      else { app.setKara(true); cancel(); au.pause(); send({ type: 'record', pos: au.currentTime }); }
+      else { cancel(); au.pause(); send({ type: 'record', pos: au.currentTime }); }
       return true;
     },
     recState(on, pos, wait) { if (joined && !producer) { cancel(); send({ type: 'rec', on, pos, at: now() + wait * 1000 }); hello(); } },
     changed: hello,
+    songChanged: show,
     take: upload,
     dropped: takeId => queue.delete(takeId),
   };
