@@ -163,7 +163,7 @@ tl.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoom
 let scrubbing=false;
 tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
   // below clientHeight is the scrollbar
-  if(rec.locked()||e.button||e.clientY-r.top>tl.clientHeight)return;
+  if(rec.busy()||e.button||e.clientY-r.top>tl.clientHeight)return;
   const seek=ev=>{au.currentTime=Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps)};scrubbing=true;seek(e);
   const up=()=>{scrubbing=false;removeEventListener('pointermove',seek);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);session?.seek()};
   addEventListener('pointermove',seek);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
@@ -171,22 +171,22 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
 /* ---------- karaoke ---------- */
 const drawKara=karaokeView($('kara'));
 let session=null;
-$('kSeek').oninput=e=>{if(!rec.locked())au.currentTime=+e.target.value};
+$('kSeek').oninput=e=>{if(!rec.busy())au.currentTime=+e.target.value};
 const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),clock:t=>fmt(t).replace(/\.\d+$/,''),
   vocal:(first,v,live)=>{drawVoice(first,v);if(live)session?.vocal(first,v)},vocalClear:live=>{clearVoice();if(live)session?.vocalClear()},
-  remoteRecord:()=>session?.remoteRecord(),remotePause:()=>session?.remotePause(),recState:(...a)=>session?.recState(...a),changed:()=>session?.changed(),session:()=>session?.id(),take:t=>session?.take(t),dropped:i=>session?.dropped(i)});
+  remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),recState:(...a)=>session?.recState(...a),changed:()=>session?.changed(),session:()=>session?.id(),take:t=>session?.take(t),dropped:i=>session?.dropped(i)});
 // focus is dropped after seeking so Space keeps playing the song
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 
 /* ---------- transport + keys ---------- */
-const playPause=()=>{if(session?.playPause())return;if(rec.locked())return rec.stop();if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
+const playPause=()=>{if(session?.playPause())return;if(rec.busy())return rec.stop();if(!au.src)return toast('Load the MP3 first');au.paused?au.play().catch(()=>{}):au.pause()};
 $('play').onclick=playPause;
 $('rate').onchange=e=>au.playbackRate=+e.target.value;
 addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summary'))return;const k=e.key;
   if(k===' '){e.preventDefault();playPause()}
   else if(k==='Escape'){if(rec.busy())rec.stop()}
   else if(k==='+'||k==='=')zoomTo(1.4);else if(k==='-')zoomTo(1/1.4);
-  else if(!rec.locked()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5));session?.seek()}});
+  else if(!rec.busy()&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();au.currentTime=Math.max(0,au.currentTime+(k==='ArrowLeft'?-5:5));session?.seek()}});
 
 /* ---------- menus ---------- */
 const menus=[...document.querySelectorAll('.menu')];
@@ -211,7 +211,7 @@ $('sS').onclick=()=>saveFile((name||'lyrics')+'.synced.srt',toSrt(),'text/plain'
 /* ---------- loop ---------- */
 let shownT=-1;
 (function loop(){const t=rec.time()??(au.currentTime||0);$('clock').textContent=fmt(t)+(dur?' / '+fmt(dur):'');$('ph').style.left=X(t)+'px';
-  drawKara(D.words,lineOf,t);$('kSeek').max=dur||total();if(document.activeElement!==$('kSeek'))$('kSeek').value=t;$('play').textContent=rec.locked()?'Stop':au.paused?'Play':'Pause';
+  drawKara(D.words,lineOf,t);$('kSeek').max=dur||total();if(document.activeElement!==$('kSeek'))$('kSeek').value=t;$('play').textContent=rec.busy()||!au.paused?'Pause':'Play';
   // the waveform follows the playhead when it moves, and can be scrolled freely when it doesn't
   if(t!==shownT&&!scrubbing){shownT=t;const x=X(t)-tl.scrollLeft;if(x>tl.clientWidth*.8||x<0)tl.scrollLeft=X(t)-tl.clientWidth*.2}
   requestAnimationFrame(loop)})();

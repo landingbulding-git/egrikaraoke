@@ -33,7 +33,9 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Changed on 2026-12-03:** karaoke is now the only view, with a clickable, zoomable waveform under it. The word-timing editor, its preview and the untimed document imports are gone: lyrics must arrive timed, as SRT or JSON. "Create session" stays disabled until lyrics and audio are loaded. The phase 1 notes below describe the earlier two-view design.
 
-**Recording view (2026-12-03):** the waveform is hidden from the singer. The producer sees the beat with a voice row under it, drawn live while the singer records and when a take is played. A recording can be paused and resumed within one take. While paused, the song can be played and moved; resume records from wherever it is then, after up to 3 s of beat as a count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part and keeps the rest. Pause, resume and the voice row travel as the `recpause`, `resume`, `rec` and `wave` messages. Tested locally with a fake microphone.
+**Recording view (2026-12-03):** the waveform is hidden from the singer. The producer sees the beat with a voice row under it, drawn live while the singer records.
+
+**One vocal (2026-12-03):** there is no Stop button, only Record and Pause. Each song in a session has one vocal file, and every recording writes into it from wherever the song is, after up to 3 s of beat as a count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part. Each pause saves and uploads the whole file again. The producer deletes it to start over. The delay correction applies to the whole vocal. Not tested before deploying.
 
 **API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
 

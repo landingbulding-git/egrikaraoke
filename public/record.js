@@ -4,6 +4,7 @@
 const COUNTIN = 3, TAIL = .6, MAXDELAY = 600;
 const CLICKS = 6, EVERY = .7, QUIET = .3; // delay measurement
 const BINS = 50; // points per second in the drawn voice waveform
+const RATE = 48000; // fixed: some computers run at 192 kHz, which makes the vocal too big to upload
 
 // chunks: [{frame,data}] as captured. Returns the audio from startFrame on; dropped blocks stay silent.
 function assemble(chunks, startFrame) {
@@ -104,7 +105,8 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 
 // app: { file(), position(), pause(), seek(t), toast(msg), download(name,data,type), clock(t) }
 // the voice waveform: vocal(firstBin,values,live), vocalClear(live)
-// and for shared sessions: remoteRecord(), remotePause(), recState(phase,position,secondsUntilStart), changed(), session(), take(take), dropped(id)
+// and for shared sessions: remoteRecord(), recState(phase,position,secondsUntilStart), changed(), session(), take(take), dropped(id),
+// shared() the session's vocal files or null, fetchShared(id)
 function recorder(el, app) {
   el.innerHTML = `<div class="n-head">Recording</div><div class="r-body">
     <button data-a="mic">Turn on microphone</button>
@@ -112,7 +114,6 @@ function recorder(el, app) {
     <div class="r-meter" aria-hidden="true"><i></i></div>
     <label class="r-check"><input type="checkbox" class="r-phones"> I'm wearing wired headphones</label>
     <button data-a="rec" class="r-rec">● Record</button>
-    <button data-a="pause" class="r-pause" hidden></button>
     <p class="r-status" role="status"></p>
     <label>Delay correction <span><input type="number" class="r-delay" min="0" max="${MAXDELAY}" step="1"> ms</span></label>
     <button data-a="cal">Measure delay</button>
@@ -120,29 +121,36 @@ function recorder(el, app) {
   </div><ul class="r-takes"></ul>`;
   const q = s => el.querySelector(s);
   const micSel = q('.r-mic'), meter = q('.r-meter i'), phones = q('.r-phones'), recBtn = q('.r-rec'),
-    pauseBtn = q('.r-pause'), status = q('.r-status'), delayIn = q('.r-delay'), list = q('.r-takes');
+    status = q('.r-status'), delayIn = q('.r-delay'), list = q('.r-takes');
   let ctx, stream, src, tap, capture = null, beat = null, takes = [], song = '';
-  let state = 'idle', t0 = 0, from = 0, recSong = '', nodes = [], timer = 0, peak = 0, clipped = false;
-  // the take being recorded: where it starts, where it was paused, its audio so far. lead: beat played before a resume
-  let tk = null, lead = 0, until = Infinity, live = null;
+  let state = 'idle', t0 = 0, from = 0, nodes = [], timer = 0, peak = 0, clipped = false;
+  // There is one vocal per song, and every recording writes into it. tk: the vocal being recorded into.
+  // lead: beat heard before recording starts. until: where recording was paused. stopped: the song position after that
+  let tk = null, lead = 0, until = Infinity, stopped = 0, live = null;
   const stored = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   delayIn.value = stored('karaoke-delay') ?? 0;
   const delay = v => Math.min(MAXDELAY, Math.max(0, Math.round(+v || 0)));
-  const setDelay = v => { delayIn.value = delay(v); store('karaoke-delay', delayIn.value); };
-
-  const phaseOf = s => s === 'rec' ? 'rec' : ['pausing', 'paused', 'resuming'].includes(s) ? 'paused' : 'off';
-  function buttons(phase, idle) {
-    recBtn.textContent = idle && phase === 'off' ? '● Record' : '■ Stop';
-    pauseBtn.hidden = phase === 'off';
-    pauseBtn.textContent = phase === 'rec' ? '❚❚ Pause' : '▶ Resume';
+  const session = () => app.session?.() || undefined;
+  const vocal = () => takes.filter(t => t.session === session() && t.rate === RATE).at(-1);
+  // the correction belongs to the whole vocal, so changing it moves what is already recorded too
+  function setDelay(v) {
+    delayIn.value = delay(v); store('karaoke-delay', delayIn.value);
+    const t = vocal();
+    if (!t || t.delay === +delayIn.value) return;
+    t.delay = +delayIn.value; t.sent = false;
+    keep(t).then(() => app.take?.(t));
   }
+  const keep = t => tx('readwrite', s => s.put(t)).catch(() => app.toast('The browser could not store the vocal. Download it before closing the page.'));
+
+  const phaseOf = s => s === 'rec' ? 'rec' : 'off';
+  const buttons = phase => { recBtn.textContent = phase === 'rec' ? '❚❚ Pause' : '● Record'; };
   function set(s, msg = '') {
     const was = phaseOf(state), now = phaseOf(s);
     state = s; status.textContent = msg;
-    if (was !== now) app.recState?.(now, now === 'rec' ? from - lead : now === 'paused' ? tk.at : tk ? Math.min(tk.start, from) : from, now === 'rec' ? t0 - lead - ctx.currentTime : 0);
-    buttons(now, s === 'idle');
-    pauseBtn.disabled = s === 'pausing' || s === 'resuming';
+    if (was !== now) app.recState?.(now, now === 'rec' ? from - lead : stopped, now === 'rec' ? t0 - lead - ctx.currentTime : 0);
+    buttons(now);
+    recBtn.disabled = s === 'pausing';
     el.querySelectorAll('[data-a=mic],[data-a=cal],.r-mic,.r-delay').forEach(n => n.disabled = s !== 'idle');
   }
 
@@ -165,8 +173,7 @@ function recorder(el, app) {
 
   async function audio() {
     if (!ctx) {
-      // a fixed rate: some computers run at 192 kHz, which makes takes too big to upload
-      ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
+      ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: RATE });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
       try { await ctx.audioWorklet.addModule(url); } catch (e) { ctx.close(); ctx = null; throw e; }
     }
@@ -184,7 +191,7 @@ function recorder(el, app) {
     micOff();
     stream = next;
     const track = stream.getAudioTracks()[0];
-    track.onended = () => { app.toast('The microphone was disconnected'); if (state === 'rec') stop(); micOff(); };
+    track.onended = () => { app.toast('The microphone was disconnected'); pause(); micOff(); };
     src = ctx.createMediaStreamSource(stream);
     tap = new AudioWorkletNode(ctx, 'tap', { channelCount: 1, channelCountMode: 'explicit' });
     tap.port.onmessage = ({ data }) => {
@@ -193,7 +200,7 @@ function recorder(el, app) {
     };
     src.connect(tap); tap.connect(ctx.destination); // the tap outputs silence; connecting it keeps it running
     const now = track.getSettings();
-    if (stored('karaoke-delay') === null) delayIn.value = delay(((ctx.outputLatency || ctx.baseLatency || 0) + (now.latency || 0)) * 1000);
+    if (stored('karaoke-delay') === null && !vocal()) delayIn.value = delay(((ctx.outputLatency || ctx.baseLatency || 0) + (now.latency || 0)) * 1000);
     const mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
     micSel.replaceChildren(...mics.map((d, i) => new Option(d.label || 'Microphone ' + (i + 1), d.deviceId, false, d.deviceId === now.deviceId)));
     micSel.hidden = false; q('[data-a=mic]').hidden = true;
@@ -234,104 +241,98 @@ function recorder(el, app) {
     t0 = frameAfter(COUNTIN + .1);
     capture = [];
     for (let i = COUNTIN; i > 0; i--) click(t0 - i, .25);
-    play(buffer, t0 - lead, from - lead).onended = () => stop();
+    play(buffer, t0 - lead, from - lead).onended = () => pause();
     set('rec');
   }
 
+  // the vocal to carry on with. In a session the shared file counts: it may have been deleted, or recorded elsewhere
+  async function current() {
+    let mine = vocal();
+    const shared = await app.shared?.().catch(() => null);
+    if (!shared) return mine;
+    if (mine?.sent && !shared.some(t => t.id === mine.id)) { await forget(mine); mine = undefined; }
+    if (mine || !shared.length) return mine;
+    const entry = shared.at(-1), file = await ctx.decodeAudioData(await app.fetchShared(entry.id));
+    // the shared file starts where the beat starts and has no delay in it
+    const ms = delay(delayIn.value), late = Math.round(ms / 1000 * RATE);
+    const part = file.getChannelData(0).subarray(Math.round(entry.from * RATE));
+    const raw = new Float32Array(late + part.length);
+    raw.set(part, late);
+    mine = { id: entry.id, song, from: entry.from, rate: RATE, delay: ms, clipped: false, raw, session: session(), sent: true };
+    takes.push(mine); draw();
+    await keep(mine);
+    return mine;
+  }
+
+  // records into the vocal from wherever the song is
   async function record(at) {
     if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
     set('busy', 'Getting ready…');
     if (!stream) await micOn();
     const buffer = await loadBeat();
-    if (state !== 'busy') return; // stopped while getting ready
-    recSong = song;
-    app.pause();
-    const wanted = at ?? app.position(), start = wanted < buffer.duration - 1 ? wanted : 0;
-    tk = { start, at: start, raw: null, delay: delay(delayIn.value) };
+    const found = await current();
+    if (state !== 'busy') return; // cancelled while getting ready
+    const wanted = Math.max(0, at ?? app.position()), end = buffer.duration - 1;
+    if (found && wanted >= end) throw Error('Move back from the end of the song, then record');
+    const start = wanted < end ? wanted : 0;
+    tk = found || { id: Date.now(), song, from: start, rate: RATE, delay: delay(delayIn.value), clipped: false, raw: null, session: session() };
     clipped = false;
-    app.vocalClear?.(true);
-    roll(buffer, start, 0);
+    app.pause();
+    // the beat starts during the count-in, so the singer comes in with it
+    roll(buffer, start, Math.min(COUNTIN, start));
   }
 
-  // adds what was just captured to the take
+  // writes what was just captured into the vocal. false if the microphone delivered nothing
   function commit() {
     flush();
-    const rate = ctx.sampleRate, late = Math.round(tk.delay / 1000 * rate);
-    const heard = assemble(capture, Math.round(t0 * rate));
+    const late = Math.round(tk.delay / 1000 * RATE);
+    const heard = assemble(capture, Math.round(t0 * RATE));
     capture = null;
-    if (tk.raw && from < tk.start) tk.raw = pushBack(tk.raw, Math.round((tk.start - from) * rate), late);
-    if (!tk.raw || from < tk.start) tk.start = from;
-    tk.raw = splice(tk.raw, heard, Math.round((from - tk.start) * rate), late, Math.round((until - from) * rate));
-  }
-
-  const PAUSED = 'Paused. Resume records into the same take from where the song is now. Stop saves it.';
-  // ends the running segment. The last words are still on their way in, because of the delay
-  function cutOff(next, msg, then) {
-    silence();
-    if (ctx.currentTime <= t0) {
-      capture = null;
-      if (!tk.raw) { set('idle', 'Cancelled'); tk = null; return; }
-      app.seek(tk.at); set(next, msg); return then?.(false);
-    }
-    until = tk.at = from + ctx.currentTime - t0;
-    app.seek(tk.at); set(next, msg);
-    timer = setTimeout(() => { commit(); then?.(true); }, TAIL * 1000);
+    if (heard.length < RATE / 4) return false;
+    if (tk.raw && from < tk.from) tk.raw = pushBack(tk.raw, Math.round((tk.from - from) * RATE), late);
+    if (!tk.raw || from < tk.from) tk.from = from;
+    tk.raw = splice(tk.raw, heard, Math.round((from - tk.from) * RATE), late, Math.round((until - from) * RATE));
+    return true;
   }
 
   function pause() {
     if (state !== 'rec') return;
-    cutOff('pausing', 'Pausing…', () => set('paused', PAUSED));
+    silence();
+    if (ctx.currentTime <= t0) { capture = null; tk = null; stopped = from; app.seek(from); return set('idle', 'Cancelled'); }
+    until = stopped = from + ctx.currentTime - t0;
+    app.seek(stopped);
+    set('pausing', 'Saving…');
+    // the last words are still on their way in, because of the delay
+    timer = setTimeout(() => {
+      if (commit()) return save();
+      tk = null; set('idle', 'Nothing was recorded. Check the microphone.');
+    }, TAIL * 1000);
   }
 
-  // carries on from wherever the song has been moved to since the pause
-  async function resume(at) {
-    if (state !== 'paused') return 'The take is not paused';
-    const wanted = Math.max(0, at ?? app.position());
-    try {
-      if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
-      set('resuming', 'Getting ready…');
-      if (!stream) await micOn();
-      const buffer = await loadBeat();
-      if (state !== 'resuming') return null;
-      if (wanted >= buffer.duration - 1) throw Error('Move back from the end of the song, then resume');
-      tk.at = wanted;
-      app.pause();
-      // the beat starts during the count-in, so the singer comes back in with it
-      roll(buffer, wanted, Math.min(COUNTIN, wanted));
-      return null;
-    } catch (e) {
-      silence(); capture = null;
-      set('paused', explain(e));
-      return status.textContent;
-    }
-  }
-
+  // pauses recording, or ends playback or a measurement
   function stop() {
+    if (state === 'rec') return pause();
     if (state === 'busy') { silence(); return set('idle'); }
-    if (state === 'play') { silence(); app.seek(from); return set('idle'); }
+    if (state === 'play') { silence(); app.seek(from + Math.max(0, ctx.currentTime - t0)); return set('idle'); }
     if (state === 'cal') { silence(); capture = null; return set('idle', 'Measurement cancelled'); }
-    const saving = 'Saving the take…';
-    if (state === 'rec') return cutOff('saving', saving, save);
-    if (state === 'paused' || state === 'resuming') { silence(); capture = null; set('saving', saving); return save(); }
-    if (state === 'pausing') {
-      clearTimeout(timer); set('saving', saving);
-      timer = setTimeout(() => { commit(); save(); }, TAIL * 1000);
-    }
   }
 
   async function save() {
-    const { raw, start, delay: late } = tk;
+    const take = tk;
     tk = null;
-    app.seek(start);
-    if (!raw || raw.length < ctx.sampleRate / 2) return set('idle', 'Nothing was recorded. Check the microphone.');
+    take.clipped ||= clipped;
+    take.sent = false;
     // another beat may have been loaded while the tail was coming in
-    const same = recSong === song, number = same ? takes.reduce((m, t) => Math.max(m, t.number), 0) + 1 : Date.now() % 100000;
-    const take = { id: Date.now(), song: recSong, number, from: start, rate: ctx.sampleRate, delay: late, clipped, raw, session: app.session?.() || undefined };
-    if (same) { takes.push(take); draw(); }
-    set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : 'Take saved');
-    try { await tx('readwrite', s => s.put(take)); }
-    catch (e) { status.textContent = 'The browser could not store this take. Download it before closing the page.'; }
+    if (take.song === song) { if (!takes.includes(take)) takes.push(take); draw(); }
+    set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : 'Saved. Record carries on from where the song is.');
+    await keep(take);
     app.take?.(take);
+  }
+
+  async function forget(take) {
+    takes = takes.filter(t => t !== take); draw();
+    app.dropped?.(take.id);
+    await tx('readwrite', s => s.delete(take.id)).catch(() => app.toast('Could not delete the stored copy'));
   }
 
   // draws a finished take while it is played back
@@ -341,26 +342,35 @@ function recorder(el, app) {
     app.vocal?.(first, v, false);
   }
 
+  const revealTake = t => reveal(t.raw.subarray(Math.round(t.delay / 1000 * t.rate)), t.rate, t.from);
+
+  // draws a shared vocal file, which starts where the beat starts. wanted(): whether it is still worth drawing
+  async function sketchShared(fetchData, wanted) {
+    const a = await audio();
+    const file = await a.decodeAudioData(await fetchData());
+    if (state === 'idle' && wanted()) reveal(file.getChannelData(0), file.sampleRate, 0);
+  }
+
   async function listen(take) {
     set('busy', 'Loading…');
     const buffer = await loadBeat();
     if (state !== 'busy') return;
     app.pause();
-    reveal(take.raw.subarray(Math.round(take.delay / 1000 * take.rate)), take.rate, take.from);
+    revealTake(take);
     const voice = ctx.createBuffer(1, take.raw.length, take.rate);
     voice.copyToChannel(take.raw, 0);
     from = take.from; t0 = frameAfter(.15);
     const n = play(voice, t0, take.delay / 1000);
     play(buffer, t0, from);
     n.onended = () => stop();
-    set('play', 'Playing take ' + take.number);
+    set('play', 'Playing the vocal');
   }
 
   // a take from the shared session: its file starts where the beat starts. due(): seconds until both computers begin
   let asked = 0;
   async function listenShared(fetchData, start, due) {
     if (state === 'play' || state === 'busy') stop();
-    if (state !== 'idle') return app.toast('Stop first');
+    if (state !== 'idle') return app.toast('Pause first');
     const mine = ++asked;
     set('busy', 'Loading…');
     const buffer = await loadBeat();
@@ -373,7 +383,7 @@ function recorder(el, app) {
     if (from >= voice.duration) return set('idle');
     play(voice, t0, from).onended = () => stop();
     play(buffer, t0, from);
-    set('play', 'Playing a shared take');
+    set('play', 'Playing the shared vocal');
   }
 
   async function calibrate() {
@@ -388,17 +398,18 @@ function recorder(el, app) {
       const ms = measureDelay(assemble(capture, Math.round((t0 - QUIET) * ctx.sampleRate)), ctx.sampleRate);
       capture = null; silence();
       if (ms === null) return set('idle', "Couldn't hear the clicks clearly. Hold the headphone closer to the microphone and try again.");
-      setDelay(ms); set('idle', `Measured ${ms} ms. New takes will use it.`);
+      setDelay(ms); set('idle', `Measured ${ms} ms. The vocal uses it.`);
     }, (.5 + CLICKS * EVERY + .5) * 1000);
   }
 
   function draw() {
+    const main = vocal();
     list.replaceChildren(...[...takes].reverse().map(t => {
       const li = document.createElement('li');
       li.dataset.id = t.id;
-      li.innerHTML = `<b>Take ${t.number}</b><small>from ${app.clock(t.from)} · ${app.clock(t.raw.length / t.rate)} long${t.clipped ? ' · too loud' : ''}</small>
-        <label>Delay <input type="number" min="0" max="${MAXDELAY}" value="${t.delay}"> ms</label>
-        <div><button data-a="play">Play</button><button data-a="wav">Download WAV</button><button data-a="del">Delete</button></div>`;
+      // in a session only the producer deletes
+      li.innerHTML = `<b>${t === main ? 'Vocal' : 'Other recording'}</b><small>from ${app.clock(t.from)} to ${app.clock(t.from + t.raw.length / t.rate - t.delay / 1000)}${t.clipped ? ' · too loud' : ''}</small>
+        <div><button data-a="play">Play</button><button data-a="wav">Download WAV</button>${session() ? '' : '<button data-a="del">Delete</button>'}</div>`;
       return li;
     }));
   }
@@ -407,12 +418,16 @@ function recorder(el, app) {
   async function open() {
     stop();
     const key = songKey(app.file());
-    if (key === song) return;
-    song = key; takes = []; draw();
-    try {
-      const all = await tx('readonly', s => s.getAll());
-      if (song === key) { takes = all.filter(t => t.song === key); draw(); }
-    } catch (e) { app.toast('Saved takes could not be read'); }
+    if (key !== song) {
+      song = key; takes = []; draw();
+      try {
+        const all = await tx('readonly', s => s.getAll());
+        if (song !== key) return;
+        takes = all.filter(t => t.song === key); draw();
+      } catch (e) { return app.toast('The saved vocal could not be read'); }
+    }
+    const t = vocal();
+    if (t) { delayIn.value = t.delay; revealTake(t); }
   }
 
   const explain = e => e.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it in the address bar and try again.'
@@ -429,37 +444,22 @@ function recorder(el, app) {
       if (app.remoteRecord?.()) return;
       return state === 'idle' ? run(() => record()) : stop();
     }
-    if (a === 'pause') {
-      if (app.remotePause?.()) return;
-      return state === 'paused' ? resume().then(why => why && app.toast(why)) : pause();
-    }
     if (a === 'play' && state === 'play') return stop();
-    if (state !== 'idle') return app.toast('Stop first');
+    if (state !== 'idle') return app.toast('Pause first');
     if (a === 'mic') run(async () => { await micOn(); set('idle', 'Microphone is on'); });
     else if (a === 'cal') run(calibrate);
     else if (a === 'play') run(() => listen(take));
-    else if (a === 'wav') app.download(`${take.song.replace(/\.[^.:]*:\d+$|:\d+$/, '')}.take${take.number}.wav`,
+    else if (a === 'wav') app.download(`${take.song.replace(/\.[^.:]*:\d+$|:\d+$/, '')}.vocal.wav`,
       encodeWav(alignTake(take.raw, take.rate, take.from, take.delay), take.rate), 'audio/wav');
-    else if (a === 'del' && confirm(`Delete take ${take.number}? This can't be undone.`)) {
-      takes = takes.filter(t => t !== take); draw(); app.dropped?.(take.id);
-      tx('readwrite', s => s.delete(take.id)).catch(() => app.toast('Could not delete the stored copy'));
-    }
+    else if (a === 'del' && confirm("Delete this recording? This can't be undone.")) { app.vocalClear?.(true); forget(take); }
   });
   el.addEventListener('change', e => {
-    const li = e.target.closest('li');
     if (e.target === micSel) run(async () => { await micOn(micSel.value); set('idle'); });
     else if (e.target === delayIn) setDelay(delayIn.value);
-    else if (li) {
-      const take = takes.find(t => t.id === +li.dataset.id);
-      take.delay = delay(e.target.value); e.target.value = take.delay; setDelay(take.delay);
-      take.sent = false;
-      tx('readwrite', s => s.put(take)).catch(() => app.toast('Could not store the new delay'));
-      app.take?.(take);
-    }
     else if (e.target === phones) app.changed?.();
     e.target.blur();
   });
-  addEventListener('beforeunload', e => { if (phaseOf(state) !== 'off' || state === 'saving') e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (state === 'rec' || state === 'pausing') e.preventDefault(); });
 
   (function level() {
     meter.style.width = Math.min(100, Math.sqrt(peak) * 100) + '%';
@@ -475,12 +475,11 @@ function recorder(el, app) {
 
   return {
     open, stop, listenShared: (...a) => listenShared(...a).catch(fail),
+    sketchShared: (...a) => sketchShared(...a).catch(e => app.toast(e.message)),
     busy: () => state !== 'idle',
-    // the song can be played and moved while idle or paused
-    locked: () => state !== 'idle' && state !== 'paused',
-    pause, resume,
+    pause,
     phase: () => phaseOf(state),
-    recording: () => phaseOf(state) !== 'off',
+    recording: () => state === 'rec' || state === 'pausing',
     ready: () => !!stream && phones.checked,
     unlock: () => { audio().catch(() => {}); },
     // returns the reason when recording couldn't start
@@ -490,7 +489,7 @@ function recorder(el, app) {
       try { await record(at); return null; } catch (e) { fail(e); return status.textContent; }
     },
     // the singer is recording, as seen from the producer's computer
-    remote: phase => { if (state === 'idle') { buttons(phase, true); pauseBtn.disabled = false; } },
+    remote: phase => { if (state === 'idle') buttons(phase); },
     // the file to upload or download: it starts where the beat starts
     wav: t => { const samples = alignTake(t.raw, t.rate, t.from, t.delay); return { data: encodeWav(samples, t.rate), from: t.from, length: Math.max(0, samples.length / t.rate - t.from) }; },
     pending: async id => (await tx('readonly', s => s.getAll())).filter(t => t.session === id && !t.sent),
