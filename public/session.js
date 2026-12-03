@@ -273,6 +273,22 @@ function sharedSession(app) {
     clips: rows => edit('/clips', 'PUT', { rows }),
     colors: rows => edit('/colors', 'PUT', { rows }),
     markers: markers => edit('/markers', 'PUT', { markers }),
+    // why audio can't be moved between rows just now, or nothing
+    busy: () => producer && singerUploading ? 'Az énekes még tölt fel. Próbáld újra egy pillanat múlva' : '',
+    // pieces of other rows are written into this one's recording. kept: its own pieces
+    async place(row, take, kept, parts) {
+      const files = new Map();
+      const read = t => { if (!files.has(t.id)) files.set(t.id, api('/takes/' + t.id).then(r => r.arrayBuffer())); return files.get(t.id); };
+      const own = take ? { take, data: await read(take) } : null, cut = [];
+      for (const part of parts) cut.push({ ...part, data: await read(part.take) });
+      const next = await rec.transplant(own, cut);
+      await api(`/takes/${row}/peaks`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: new Blob([JSON.stringify(next.peaks)]) });
+      const clips = [...kept, ...next.clips].sort((x, y) => x[0] - y[0]);
+      const headers = { 'content-type': 'audio/wav', 'x-from': next.from, 'x-length': next.length, 'x-clips': JSON.stringify(clips) };
+      await api('/takes/' + row, { method: 'PUT', headers, body: new Blob([next.data]) });
+      await refresh();
+      return next;
+    },
     // the row's audio is replaced by one with its moved pieces written into place
     async bake(take, kept, flat) {
       const next = await rec.rearrange(await (await api('/takes/' + take.id)).arrayBuffer(), take, kept);
@@ -451,7 +467,7 @@ function sharedSession(app) {
       else if (!online() || !peers.singer) toast('Az énekes nincs csatlakozva');
       else if (!singerReady) toast('Az énekesnek előbb be kell kapcsolnia a mikrofont, és ki kell pipálnia a fejhallgatót');
       else if (!app.rows.current()) toast('Előbb adj hozzá egy sávot');
-      else if (baking) toast('Még készül az áthelyezett hang');
+      else if (baking || app.rows.placing()) toast('Még készül az áthelyezett hang');
       else {
         cancel(); au.pause();
         const command = { type: 'record', pos: au.currentTime, row: app.rows.selected() };

@@ -49,6 +49,7 @@ function later([a, b, moved = 0], by) {
   const total = round(moved + by);
   return [round(a + by), round(b + by), ...(total ? [total] : [])];
 }
+const ordered = clips => [...clips].sort((x, y) => x[0] - y[0]);
 // a stretch that has just been sung is kept, whatever was deleted there before
 const withStretch = (clips, [from, to]) => clips
   .flatMap(([a, b, ...moved]) => b <= from || a >= to ? [[a, b, ...moved]] : [...(a < from ? [[a, from, ...moved]] : []), ...(b > to ? [[to, b, ...moved]] : [])])
@@ -68,6 +69,8 @@ function vocalRows(app) {
   // sel: what is selected on the waveforms, { pieces: [{id,clip}] }, or while a rectangle is dragged { range: {from,to,ids} }
   // dragged: row id -> its clips while they are being dragged
   let sel = null, dragged = null;
+  // ghost: pieces being dragged to other rows, [{index in the shown rows, source row id, clip}]. placing: their audio is being written there
+  let ghost = null, placing = false;
   let sung = null; // the stretch being recorded, or just recorded and not yet stored: { id, span, v }
   let height = ROW_HEIGHT;
   try { height = Math.min(HIGHEST, Math.max(LOWEST, +localStorage.getItem('karaoke-row-height') || ROW_HEIGHT)); } catch (e) {}
@@ -189,6 +192,7 @@ function vocalRows(app) {
   /* ---------- changing rows ---------- */
   function allowed() {
     if (!store) toast('Előbb töltsd be a dalszöveget és a zenét');
+    else if (placing) toast('Még tart az áthelyezés');
     else if (app.locked()) toast('Előbb szüneteltesd a felvételt');
     else return true;
     return false;
@@ -343,21 +347,33 @@ function vocalRows(app) {
   }
   // the handle to drag the selection by, or to drag a copy of it. null when no audio is selected
   function grab(copy) {
-    const groups = chosenRows().map(g => ({ id: g.id, before: find(g.id).clips || null, parts: g.inside, others: copy ? pieces(g.id) : g.outside }));
+    if (placing) return null;
+    const groups = chosenRows().map(g => ({ id: g.id, before: find(g.id).clips || null, whole: pieces(g.id), parts: g.inside, others: copy ? pieces(g.id) : g.outside }));
     if (!groups.length) return null;
     const held = sel, earliest = Math.min(...groups.flatMap(g => g.parts.map(c => c[0])));
-    let by = 0;
-    const back = () => { dragged = null; sel = held; refresh(); };
+    let by = 0, down = 0;
+    const back = () => { dragged = ghost = null; sel = held; refresh(); };
     return {
-      // wanted: seconds from where the selection was taken hold of. Nothing goes before the start of the song
-      drag(wanted) {
+      // wanted: seconds from where the selection was taken hold of. Nothing goes before the start of the song.
+      // rows: how many rows lower, or higher if negative. One place below the last row is a new row
+      drag(wanted, rows = 0) {
         by = Math.max(wanted, -earliest);
+        const at = groups.map(g => shown.findIndex(r => r.id === g.id)), top = Math.min(...at);
+        down = top < 0 ? 0 : Math.max(-top, Math.min(shown.length - top, rows));
         const next = groups.map(g => ({ ...g, placed: g.parts.map(c => later(c, by)) }));
-        dragged = new Map(next.map(g => [g.id, [...g.others, ...g.placed].sort((x, y) => x[0] - y[0])]));
-        sel = { pieces: next.flatMap(g => g.placed.map(clip => ({ id: g.id, clip }))) };
+        if (down) {
+          dragged = new Map(next.map(g => [g.id, g.others]));
+          ghost = next.flatMap((g, i) => g.placed.map((clip, n) => ({ index: at[i] + down, source: g.id, part: g.parts[n], clip })));
+          sel = null;
+        } else {
+          ghost = null;
+          dragged = new Map(next.map(g => [g.id, ordered([...g.others, ...g.placed])]));
+          sel = { pieces: next.flatMap(g => g.placed.map(clip => ({ id: g.id, clip }))) };
+        }
         app.redraw();
       },
       drop() {
+        if (down) return allowed() ? transfer(groups, ghost, copy, back) : back();
         const next = dragged;
         // a copy left exactly where it was taken from would not be seen
         if (!next || Math.abs(by) < .001 || !allowed()) return back();
@@ -368,6 +384,54 @@ function vocalRows(app) {
       },
       cancel: back,
     };
+  }
+  // pieces dropped on other rows: their audio is written into those rows' recordings, making the rows that are missing.
+  // The rows they came from only lose them once they have arrived
+  async function transfer(groups, moving, copy, back) {
+    const wait = store.busy?.();
+    if (wait) { toast(wait); return back(); }
+    const to = store, count = state.rows.length;
+    const targets = [...new Set(moving.map(g => g.index))].sort((a, b) => a - b)
+      .map((index, n) => ({ index, id: shown[index]?.id ?? Date.now() + n, fresh: !shown[index] }));
+    placing = true;
+    rec.say?.(copy ? 'Másolás a másik sávra…' : 'Áthelyezés a másik sávra…');
+    const changes = [], arrived = [];
+    try {
+      for (const t of targets.filter(t => t.fresh)) {
+        const after = state.rows.at(-1)?.id, name = (state.rows.length + 1) + '. sáv';
+        search.value = ''; // the new row has to be in view
+        set({ ...state, rows: [...state.rows, { id: t.id, name }] });
+        await to.add(t.id, name, after);
+      }
+      for (const t of targets) {
+        const own = groups.find(g => g.id === t.id), whole = own ? own.whole : pieces(t.id), kept = own ? own.others : whole;
+        const parts = moving.filter(g => g.index === t.index).map(g => ({ source: g.source, take: entry(g.source), clip: g.part, dest: g.clip[0] }));
+        const next = await to.place(t.id, entry(t.id), kept, parts);
+        if (store !== to) return;
+        const p = preview(t.id);
+        p.data = new Uint8Array(0);
+        write(p, next.peaks.first, next.peaks.v);
+        p.v = entry(t.id)?.v;
+        changes.push({ id: t.id, before: whole, clips: ordered([...kept, ...next.clips]) });
+        arrived.push(...next.clips.map(clip => ({ id: t.id, clip })));
+      }
+      if (!copy) for (const g of groups) if (!targets.some(t => t.id === g.id)) changes.push({ id: g.id, before: g.before, clips: g.others });
+      placing = false; dragged = ghost = null;
+      marked.clear();
+      const first = targets[0].id;
+      if (state.selected !== first) { set({ ...state, selected: first }); run(() => to.select(first)); }
+      for (const t of targets.slice(1)) marked.add(t.id);
+      sel = { pieces: arrived };
+      remember(changes);
+      const made = state.rows.length - count;
+      rec.say?.('');
+      toast((copy ? 'Lemásolva' : 'Áthelyezve') + (made ? `, ${made} új sáv` : ' a másik sávra'));
+    } catch (e) {
+      placing = false;
+      rec.say?.('');
+      back();
+      alert(`A ${copy ? 'másolás' : 'áthelyezés'} nem sikerült: ${e.message}`);
+    }
   }
   function removePiece() {
     if (!sel) return toast('Előbb kattints egy darabra, vagy jelölj ki egy részt húzással');
@@ -437,6 +501,7 @@ function vocalRows(app) {
   /* ---------- recording over moved pieces: the audio is first rewritten with them in place ---------- */
   const moved = id => !!find(id)?.clips?.some(c => c[2]);
   async function bake(id) {
+    if (placing) throw Error('Még tart az áthelyezés');
     const take = entry(id), kept = moved(id) && regions(id);
     if (!take || !kept?.length) return;
     const drawn = await store.bake(take, kept, united(kept));
@@ -526,6 +591,13 @@ function vocalRows(app) {
     },
     peaks: async take => ({ first: take.first, v: take.peaks }),
     play: id => rec.listen(id),
+    async place(id, take, kept, parts) {
+      const next = await rec.transplantLocal(id, !!take, parts);
+      const takes = await rec.infos();
+      set({ ...state, takes, rows: state.rows.map(r => r.id === id ? { ...r, clips: ordered([...kept, ...next.clips]) } : r) });
+      persist(key);
+      return next;
+    },
   });
   async function openLocal() {
     const song = rec.song(), key = 'karaoke-rows:' + song;
@@ -547,7 +619,7 @@ function vocalRows(app) {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
     color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
-    range: () => sel?.range, done, zoomRows, rowHeight: () => height,
+    range: () => sel?.range, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,

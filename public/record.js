@@ -115,6 +115,35 @@ function flattened(samples, rate, at, regions) {
   return { from, samples: all.samples.slice(Math.round((from - all.at) * rate), Math.round((to - all.at) * rate)) };
 }
 
+// Pieces of other recordings written into a row's. What the row has stays where it is, so nothing of it is lost: the new audio
+// goes after it, and the new clips say how far from there they are heard. In a row without a recording the pieces go where
+// they are heard, unless they would lie on each other. own: {samples, at} or null. parts: [{samples, at, clip: the piece
+// in its own recording, dest: the song position it is to be heard from}]. Returns the samples, where they begin, and the clips
+function transplanted(own, parts, rate) {
+  const ms = t => Math.round(t * 1000) / 1000;
+  const cut = parts.map(({ samples, at, clip: [a, b, moved = 0], dest }) => {
+    const start = Math.max(0, Math.round((a - moved - at) * rate));
+    return { dest, length: b - a, audio: samples.subarray(start, start + Math.round((b - a) * rate)) };
+  }).sort((x, y) => x.dest - y.dest);
+  const from = own ? own.at : Math.floor(cut[0].dest * 1000) / 1000;
+  let end = own ? own.samples.length : 0;
+  const placed = [], clips = [];
+  for (const { dest, length, audio } of cut) {
+    let index = Math.round((dest - from) * rate), moved = 0;
+    if (own || index < end) {
+      moved = Math.floor((dest - from - end / rate) * 1000) / 1000;
+      index = Math.max(end, Math.round((dest - moved - from) * rate));
+    }
+    placed.push([index, audio]);
+    end = index + audio.length;
+    clips.push([dest, ms(dest + length), ...(moved ? [moved] : [])]);
+  }
+  const samples = new Float32Array(end + Math.round(rate / 1000)); // a little spare, so rounding never shortens a piece
+  if (own) samples.set(own.samples);
+  for (const [index, audio] of placed) samples.set(audio, index);
+  return { samples, from, clips };
+}
+
 // samples start QUIET seconds before the first click. Returns the delay in ms, or null if the clicks weren't heard reliably.
 function measureDelay(samples, rate) {
   const found = [], lead = Math.round(QUIET * rate);
@@ -687,6 +716,38 @@ function recorder(el, app) {
     await changedHere(t);
     return envelope(row.samples, t.rate, row.from);
   }
+  // the same for rows of a session. own: {data, take} or null. parts: [{data, take, clip, dest}]
+  async function transplant(own, parts) {
+    await audio();
+    const read = new Map();
+    const open = async ({ data, take }) => {
+      if (!read.has(take.id)) read.set(take.id, ctx.decodeAudioData(data));
+      return { samples: (await read.get(take.id)).getChannelData(0), at: take.trimmed ? take.from : 0 };
+    };
+    const base = own && await open(own), cut = [];
+    for (const part of parts) cut.push({ ...await open(part), clip: part.clip, dest: part.dest });
+    const row = transplanted(base, cut, ctx.sampleRate);
+    return { data: encodeWav(row.samples, ctx.sampleRate), from: row.from, length: row.samples.length / ctx.sampleRate, clips: row.clips, peaks: envelope(row.samples, ctx.sampleRate, row.from) };
+  }
+  // and for rows kept in this browser. has: the row already has a recording. parts: [{source, clip, dest}]
+  async function transplantLocal(id, has, parts) {
+    const read = async row => {
+      const t = await mine(row);
+      if (!t) throw Error('Ezt a sávot nem sikerült beolvasni');
+      return t;
+    };
+    const t = has ? await read(id) : { id, song, from: 0, rate: RATE, delay: 0, clipped: false, raw: null, session: undefined };
+    const cut = [];
+    for (const part of parts) {
+      const source = await read(part.source);
+      cut.push({ samples: voiced(source), at: source.from, clip: part.clip, dest: part.dest });
+    }
+    const row = transplanted(has ? { samples: voiced(t), at: t.from } : null, cut, t.rate), late = Math.round(t.delay / 1000 * t.rate);
+    const raw = new Float32Array(late + row.samples.length);
+    raw.set(row.samples, late);
+    await changedHere({ ...t, raw, from: row.from });
+    return { clips: row.clips, peaks: envelope(row.samples, t.rate, row.from) };
+  }
   // these rows as one file, as long as the song. Only one row's audio is held at a time
   async function vocalsData(tracks, progress) {
     const song = await loadBeat(); // for the length only: the beat is not part of the file
@@ -745,7 +806,7 @@ function recorder(el, app) {
   })();
 
   return {
-    open, stop, rowChanged, mixChanged, infos, forget, rearrange, rearrangeLocal, rowData, vocalsData, peaksOf, load: get,
+    open, stop, rowChanged, mixChanged, infos, forget, rearrange, rearrangeLocal, transplant, transplantLocal, rowData, vocalsData, peaksOf, load: get,
     // plays the song with the vocals, or pauses it
     mix: link => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => playMix(link)); },
     mixing: () => !!mix,
@@ -823,6 +884,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, padWav, arranged, flattened, envelope, alignTake, encodeWav, measureDelay };
+if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay };
 else window.recorder = recorder;
 }

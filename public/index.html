@@ -120,7 +120,7 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 .side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
 .side-beat .pill{color:var(--ink)}
 #rowSearch{width:100%;min-height:30px;padding:0 10px;font:inherit;color:var(--ink);background:#1a1b1e;border:0;border-radius:8px}
-#rowList{position:relative;flex:1;min-height:0;overflow-y:auto;list-style:none;scrollbar-width:thin}
+#rowList{position:relative;flex:1;min-height:0;overflow-y:auto;list-style:none;scrollbar-width:thin}#rowList::after{content:"";display:block;flex:none;height:var(--row)}
 #rowList li{display:flex;align-items:center;gap:6px;height:var(--row,38px);padding:0 6px 0 12px;border-bottom:1px solid #ffffff08;cursor:pointer;user-select:none;font-size:12.5px}
 #rowList li.none{color:var(--mut);cursor:default}
 #rowList li.marked{background:#e8955c12;box-shadow:inset 2px 0 #e8955c80}#rowList li.on{background:#e8955c22;box-shadow:inset 2px 0 var(--copper)}
@@ -240,7 +240,7 @@ body:not(.is-producer) .in-session-only{display:none}
     <button id="railKeys" title="Billentyűparancsok"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17 10h.01M8 14h8"/></svg></button>
   </nav>
   <div id="keys" hidden>
-    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>R</b><span>Felvétel vagy szünet</span><b>Shift + B</b><span>Vissza az elejére</span><b>Y</b><span>Jelölő a lejátszófejnél</span><b>Dupla kattintás jelölőn</b><span>Átnevezés</span><b>Jobb kattintás jelölőn</b><span>Törlés</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Darab húzása</b><span>Áthelyezés</span><b>Húzás üres helyről</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
+    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>R</b><span>Felvétel vagy szünet</span><b>Enter</b><span>Új sáv</span><b>Darab húzása</b><span>Áthelyezés időben vagy másik sávra</span><b>Alt + húzás</b><span>Másolat</span><b>Shift + B</b><span>Vissza az elejére</span><b>Y</b><span>Jelölő a lejátszófejnél</span><b>Dupla kattintás jelölőn</b><span>Átnevezés</span><b>Jobb kattintás jelölőn</b><span>Törlés</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Darab húzása</b><span>Áthelyezés</span><b>Húzás üres helyről</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
     <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölés törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
   </div>
   <div id="cards">
@@ -409,6 +409,11 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
     if(!pieces){sing(0,v.length/50,0);continue}
     for(const[a,b,shift=0]of pieces)if(box(a,b,tint?tint+(on?'40':'26'):on?'#e8955c26':'#ffffff0c',tint?tint+'66':undefined))sing(a,b,shift);
     for(const[a,b,shift=0]of rows.taken(id).inside)if(box(a,b,'#ffffff26','#fff'))sing(a,b,shift)}
+  // pieces on their way to other rows, which may not exist yet
+  for(const{index,source,clip:[a,b,shift=0]}of rows.ghost()){const y=BEAT+index*high-top,v=rows.peaks(source),x=X(a)-sl,w=X(b)-X(a);
+    c.fillStyle='#ffffff26';c.strokeStyle='#fff';c.lineWidth=1;c.beginPath();c.roundRect(x+.5,y+4,Math.max(1,w-1),high-9,Math.min(7,w/2));c.fill();c.stroke();
+    c.fillStyle=CHOSEN;bars(c,sl,W,a,b,y+high/2,high*.34,(from,to)=>Math.sqrt(loudest(v,(from-shift)*50,(to-shift)*50)/99));
+    if(index>=list.length){c.fillStyle='#fff';c.font='600 11px "Inter Tight",sans-serif';c.fillText('+ új sáv',x+6,y+15)}}
   c.restore();drawMarkers(c,sl,W,H)}
 // a flag under the time bar for each marker, its name cut short where the next one begins, and a line down the editor
 function drawMarkers(c,sl,W,H){const marks=rows.markers();flags=[];c.font='600 11px "Inter Tight",sans-serif';
@@ -444,8 +449,8 @@ $('area').addEventListener('wheel',e=>{const r=tl.getBoundingClientRect(),y=e.cl
   else if(y>BEAT)rowList.scrollTop+=e.deltaY;
   else tl.scrollLeft+=e.deltaY},{passive:false});
 /* The playhead moves only by the time bar: press or drag there, and the other computer follows once you let go.
-   On the rows a click selects a piece, and dragging a piece moves it, with the others selected along with it; with Alt a
-   copy is dragged away. A rectangle dragged from empty space, in a row or below them, selects the pieces it touches */
+   On the rows a click selects a piece, and dragging a piece moves it along the song or to other rows, with the others
+   selected along with it; with Alt a copy is dragged away. A rectangle dragged from empty space, in a row or below them, selects the pieces it touches */
 let scrubbing=false;
 const rowAt=y=>Math.floor((y-BEAT+rowList.scrollTop)/rows.rowHeight());
 const rowUnder=y=>y>BEAT&&rows.list()[rowAt(y)];
@@ -488,7 +493,11 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.cli
     if(!moving&&Math.hypot(dx,ev.clientY-e.clientY)<4)return;
     if(carrying){
       if(!moving)held=rows.grab(copy);
-      if(held){tl.style.cursor=copy?'copy':'grabbing';held.drag(dx/pps)}
+      if(held){tl.style.cursor=copy?'copy':'grabbing';
+        if(ev.clientY>r.bottom-16&&ev.clientY>e.clientY+8)rowList.scrollTop+=12;else if(ev.clientY<r.top+BEAT&&ev.clientY<e.clientY-8)rowList.scrollTop-=12;
+        const lower=rowAt(Math.max(BEAT,ev.clientY-r.top))-first;
+        // straight up or down keeps the place in the song, unless the hand really goes sideways
+        held.drag(lower&&Math.abs(dx)<8?0:dx/pps,lower)}
     }else{
       // dragging past an edge scrolls on
       if(ev.clientX>r.right-24)tl.scrollLeft+=24;else if(ev.clientX<r.left+24)tl.scrollLeft-=24;
@@ -496,11 +505,11 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.cli
       rows.selectRange(first,rowAt(Math.max(BEAT,ev.clientY-r.top)),t,timeAt(ev.clientX))
     }
     moving=true
-  },cancelled=>{
+  },async cancelled=>{
     if(!moving)return row?rows.selectPiece(row.id,t):rows.letGo();
     if(!held)return rows.done();
     if(cancelled)return held.cancel();
-    held.drop();
+    await held.drop();
     // vocals that are playing start again, with the audio in its new place
     if(rec.mixing()&&!session?.singer()){rec.stop();rec.mix()}
   })});
@@ -561,6 +570,7 @@ addEventListener('keydown',e=>{if(dashing()||e.target.matches('input,select,text
     if(command&&letter==='z'){e.preventDefault();return rows.undo()}
     if(k==='Delete'||k==='Backspace'){e.preventDefault();return removePiece()}
     if(letter==='r'&&!command&&!e.altKey){e.preventDefault();if(!e.repeat)document.querySelector('.r-rec').click();return}
+    if(k==='Enter'&&!command&&!e.altKey&&!e.target.matches('button,a')){e.preventDefault();if(!e.repeat)rows.add();return}
     if(letter==='y'&&!command&&!e.altKey){e.preventDefault();if(!e.repeat&&naming())addMark();return}
     const kind={q:'left',s:'split',w:'right'}[letter];
     if(kind&&!command&&!e.altKey){e.preventDefault();return edit(kind)}
