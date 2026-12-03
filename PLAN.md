@@ -35,7 +35,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Recording view (2026-12-03):** the waveform is hidden from the singer. The producer sees the beat with a voice row under it, drawn live while the singer records.
 
-**One vocal (2026-12-03):** there is no Stop button, only Record and Pause. Each song in a session has one vocal file, and every recording writes into it from wherever the song is, after up to 3 s of beat as a count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part. Each pause saves and uploads the whole file again. The producer deletes it to start over. The delay correction applies to the whole vocal. Not tested before deploying.
+**One vocal (2026-12-03):** there is no Stop button, only Record and Pause. Each song in a session has one vocal file, and every recording writes into it from wherever the song is, starting at once, with no count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part. Each pause saves and uploads the whole file again. The producer deletes it to start over. The delay correction applies to the whole vocal. A singer who joins is moved to the producer's place in the song. Not tested before deploying.
 
 ## Multiple vocal rows (agreed 2026-12-03; all four steps built, not yet tested, also not with 150+ rows)
 

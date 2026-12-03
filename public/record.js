@@ -1,7 +1,8 @@
-// Records the singer over the beat. Beat, count-in and microphone share one AudioContext clock,
+// Records the singer over the beat. Beat and microphone share one AudioContext clock,
 // so a take lines up with the beat once the computer's own audio delay is taken off.
 {
-const COUNTIN = 3, TAIL = .6, MAXDELAY = 600;
+const TAIL = .6, MAXDELAY = 600;
+const START = .1, SHARED_START = .35; // seconds from pressing record to the beat; in a session the other computer needs the time to hear of it
 const CLICKS = 6, EVERY = .7, QUIET = .3; // delay measurement
 const BINS = 50; // points per second in the drawn voice waveform
 const RATE = 48000; // fixed: some computers run at 192 kHz, which makes the vocal too big to upload
@@ -157,8 +158,8 @@ function recorder(el, app) {
   let ctx, stream, src, tap, capture = null, beat = null, song = '';
   let state = 'idle', t0 = 0, from = 0, nodes = [], timer = 0, peak = 0, clipped = false;
   // Every row has one recording, and recording writes into it. tk: the recording being written into.
-  // lead: beat heard before recording starts. until: where recording was paused. stopped: the song position after that
-  let tk = null, lead = 0, until = Infinity, stopped = 0, live = null;
+  // until: where recording was paused. stopped: the song position after that
+  let tk = null, until = Infinity, stopped = 0, live = null;
   // the song playing with the vocals: { out, rows: row id -> its volume }. clips: the audio of rows already read
   let mix = null;
   const clips = new Map();
@@ -215,7 +216,7 @@ function recorder(el, app) {
   function set(s, msg = '') {
     const was = phaseOf(state), now = phaseOf(s);
     state = s; status.textContent = msg;
-    if (was !== now) app.recState?.(now, now === 'rec' ? from - lead : stopped, now === 'rec' ? t0 - lead - ctx.currentTime : 0);
+    if (was !== now) app.recState?.(now, now === 'rec' ? from : stopped, now === 'rec' ? t0 - ctx.currentTime : 0);
     buttons(now);
     recBtn.disabled = s === 'pausing';
     el.querySelectorAll('[data-a=mic],[data-a=cal],.r-mic,.r-delay').forEach(n => n.disabled = s !== 'idle');
@@ -272,6 +273,7 @@ function recorder(el, app) {
     micSel.replaceChildren(...mics.map((d, i) => new Option(d.label || 'Microphone ' + (i + 1), d.deviceId, false, d.deviceId === now.deviceId)));
     micSel.hidden = false; q('[data-a=mic]').hidden = true;
     if (now.deviceId) store('karaoke-mic', now.deviceId);
+    warm();
     app.changed?.();
   }
   function micOff() {
@@ -287,9 +289,15 @@ function recorder(el, app) {
     const f = app.file();
     if (!f) throw Error('Load the beat first');
     await audio();
-    if (!beat || beat.file !== f) beat = { file: f, buffer: await ctx.decodeAudioData(await f.arrayBuffer()) };
-    return beat.buffer;
+    if (beat?.file !== f) {
+      const ready = f.arrayBuffer().then(data => ctx.decodeAudioData(data));
+      beat = { file: f, ready };
+      ready.catch(() => { if (beat?.ready === ready) beat = null; });
+    }
+    return beat.ready;
   }
+  // decoding takes a moment, so it is done before record is pressed
+  const warm = () => { if (app.file()) loadBeat().catch(() => {}); };
   function play(buffer, when, offset, to = ctx.destination) {
     const n = ctx.createBufferSource(); n.buffer = buffer; n.connect(to); n.start(when, offset); nodes.push(n);
     return n;
@@ -302,15 +310,16 @@ function recorder(el, app) {
   const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); mix?.out?.disconnect(); mix = null; };
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
-  // count in, then play the beat and capture. lead: seconds of beat heard before the capture position
-  function roll(buffer, position, before) {
-    from = position; lead = before; until = Infinity; live = null;
-    t0 = frameAfter(COUNTIN + .1);
+  // plays the beat from `position` and captures from there
+  function roll(buffer, position) {
+    from = position; until = Infinity; live = null;
+    t0 = frameAfter(session() ? SHARED_START : START);
     capture = [];
-    for (let i = COUNTIN; i > 0; i--) click(t0 - i, .25);
-    play(buffer, t0 - lead, from - lead).onended = () => pause();
-    set('rec');
+    play(buffer, t0, from).onended = () => pause();
+    set('rec', '● Recording');
   }
+  // the song position coming out of the headphones now
+  const hearing = () => Math.max(from, from + ctx.currentTime - (ctx.outputLatency || 0) - t0);
 
   // the row's recording to carry on with. In a session the shared file counts: it may have been recorded elsewhere
   async function current(id) {
@@ -336,20 +345,19 @@ function recorder(el, app) {
     if (!phones.checked) throw Error('Put on wired headphones and tick the box first');
     const id = row ?? app.row?.();
     if (!id) throw Error(session() ? 'The producer has to add a row first' : 'Add a row first');
+    app.pause();
+    const start = Math.max(0, at ?? app.position());
+    app.seek(start); // the lyrics show that place while getting ready
     set('busy', 'Getting ready…');
     if (!stream) await micOn();
     const buffer = await loadBeat();
     const found = await current(id);
     if (state !== 'busy') return; // cancelled while getting ready
-    const wanted = Math.max(0, at ?? app.position()), end = buffer.duration - 1;
-    if (found && wanted >= end) throw Error('Move back from the end of the song, then record');
-    const start = wanted < end ? wanted : 0;
+    if (start >= buffer.duration - 1) throw Error('Move back from the end of the song, then record');
     tk = found || { id, song, from: start, rate: RATE, delay: delay(stored('karaoke-delay') ?? delayIn.value), clipped: false, raw: null, session: session() };
     delayIn.value = tk.delay;
     clipped = false;
-    app.pause();
-    // the beat starts during the count-in, so the singer comes in with it
-    roll(buffer, start, Math.min(COUNTIN, start));
+    roll(buffer, start);
   }
 
   // writes what was just captured into the recording. false if the microphone delivered nothing
@@ -369,7 +377,8 @@ function recorder(el, app) {
     if (state !== 'rec') return;
     silence();
     if (ctx.currentTime <= t0) { capture = null; tk = null; stopped = from; app.seek(from); return set('idle', 'Cancelled'); }
-    until = stopped = from + ctx.currentTime - t0;
+    until = from + ctx.currentTime - t0;
+    stopped = hearing(); // the playhead stays where it was
     app.seek(stopped);
     set('pausing', 'Saving…');
     // the last words are still on their way in, because of the delay
@@ -383,7 +392,7 @@ function recorder(el, app) {
   function stop() {
     if (state === 'rec') return pause();
     if (state === 'busy') { silence(); return set('idle'); }
-    if (state === 'play') { silence(); app.seek(from + Math.max(0, ctx.currentTime - t0)); set('idle'); return rowChanged(); }
+    if (state === 'play') { const at = hearing(); silence(); app.seek(at); set('idle'); return rowChanged(); }
     if (state === 'cal') { silence(); capture = null; return set('idle', 'Measurement cancelled'); }
   }
 
@@ -539,6 +548,7 @@ function recorder(el, app) {
   function open() {
     stop();
     song = songKey(app.file());
+    if (stream) warm();
     rowChanged();
   }
 
@@ -623,11 +633,6 @@ function recorder(el, app) {
     meter.style.width = Math.min(100, Math.sqrt(peak) * 100) + '%';
     meter.classList.toggle('hot', peak > .99);
     peak *= .85;
-    if (state === 'rec') {
-      const left = t0 - ctx.currentTime;
-      const msg = left > 0 ? `Starting in ${Math.ceil(left)}…` : '● Recording';
-      if (status.textContent !== msg) status.textContent = msg;
-    }
     requestAnimationFrame(level);
   })();
 
@@ -680,7 +685,7 @@ function recorder(el, app) {
       return Promise.all([mark('takes', id, { sent: true, v, fresh: [] }), mark('info', id, { sent: true, v })]).catch(() => {});
     },
     // the song position the singer is hearing while recording or playing a take, otherwise null
-    time: () => state === 'rec' || state === 'play' ? from + ctx.currentTime - (ctx.outputLatency || 0) - t0 : null,
+    time: () => state === 'rec' || state === 'play' ? hearing() : null,
   };
 }
 

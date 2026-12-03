@@ -143,7 +143,10 @@ function sharedSession(app) {
       samples = [...samples.slice(-11), { sent: m.sent, received: local(), server: m.now }];
       offset = clockOffset(samples);
     } else if (m.type === 'peers') {
+      const arrived = producer && m.singer && !peers.singer;
       peers = m;
+      // a singer who has just come in starts at the producer's place in the song
+      if (arrived && !pending && au.paused && au.currentTime) send({ type: 'seek', pos: au.currentTime });
       if (!m.singer) { singerReady = false; if (producer && singerPhase !== 'off') { singerPhase = 'off'; app.rows.live(null); halt(recFrom); toast('The singer disconnected'); } }
       hello(); show();
     } else if (m.type === 'rows') apply(m);
