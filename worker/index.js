@@ -140,7 +140,7 @@ export class Session extends DurableObject {
     const prefix = id + '/';
     const save = () => store.put('meta', meta);
     const tooBig = () => !(Number(h.get('content-length')) > 0 && Number(h.get('content-length')) <= MAXFILE);
-    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes });
+    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes, markers: meta.markers || [] });
     const info = () => ({ name: meta.name, beat: meta.beat, duration: meta.duration, ...rows(), producer, key: producer ? meta.key : undefined });
     const stored = async () => {
       const objects = [];
@@ -269,6 +269,32 @@ export class Session extends DurableObject {
       await changed();
       return new Response('ok');
     }
+    // the colour of rows, 1 to 10, or none
+    if (path === '/colors' && method === 'PUT') {
+      if (!producer) return fail(403, 'Sávot csak a producer színezhet');
+      const body = await request.json().catch(() => null);
+      if (!Array.isArray(body?.rows)) return fail(400, 'Hiányoznak a sávok');
+      meta = await this.meta();
+      for (const change of body.rows) {
+        const found = meta.rows.find((r) => r.id === change?.id);
+        if (!found) continue;
+        if (Number.isInteger(change.color) && change.color >= 1 && change.color <= 10) found.color = change.color;
+        else delete found.color;
+      }
+      await changed();
+      return new Response('ok');
+    }
+    // named places in the song; the whole list is sent each time
+    if (path === '/markers' && method === 'PUT') {
+      if (!producer) return fail(403, 'Jelölőt csak a producer módosíthat');
+      const body = await request.json().catch(() => null);
+      if (!Array.isArray(body?.markers)) return fail(400, 'Hiányoznak a jelölők');
+      meta = await this.meta();
+      meta.markers = body.markers.slice(0, 200).filter((m) => m && Number.isSafeInteger(m.id) && m.t >= 0)
+        .map((m) => ({ id: m.id, t: +m.t, name: String(m.name || '').slice(0, 60) }));
+      await changed();
+      return new Response('ok');
+    }
     // what the producer's edits have left of the rows
     if (path === '/clips' && method === 'PUT') {
       if (!producer) return fail(403, 'Sávot csak a producer szerkeszthet');
@@ -342,7 +368,7 @@ export class Session extends DurableObject {
     if (typeof text !== 'string' || text.length > 20000) return; // a call's description is a few thousand
     let m; try { m = JSON.parse(text); } catch { return; }
     if (m.type === 'ping') return ws.send(JSON.stringify({ type: 'pong', sent: m.sent, now: Date.now() }));
-    if (['play', 'pause', 'seek', 'record', 'recpause', 'stop', 'rec', 'wave', 'listen', 'note', 'hello', 'delay', 'calibrate', 'mixload', 'mixready', 'mixgo', 'mixstop', 'callask', 'calloffer', 'callanswer', 'callice', 'calltalk'].includes(m.type))
+    if (['play', 'pause', 'seek', 'record', 'recpause', 'stop', 'rec', 'wave', 'listen', 'note', 'hello', 'delay', 'calibrate', 'mixload', 'mixready', 'mixgo', 'mixstop', 'callask', 'calloffer', 'callanswer', 'callice', 'calltalk', 'rtt', 'warm'].includes(m.type))
       this.send({ ...m, by: this.ctx.getTags(ws)[0] }, ws);
   }
   webSocketClose(ws) { this.peers(ws); }

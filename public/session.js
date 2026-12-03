@@ -1,8 +1,8 @@
 // Shared session: the producer and the singer each play the beat from their own computer,
 // and only commands travel between them, timed on the server's clock.
 {
-const LEAD = 600;      // ms between pressing play and both computers starting
-const LISTEN = 1500;   // a shared recording needs a moment to download first
+const LEAD = 600;      // ms between pressing play and both computers starting, while the connection isn't measured yet
+const MARGIN = 120;    // ms allowed on top of the measured time a message takes, for it to vary
 const PING = 10000;
 const ANSWER = 60000;  // the longest wait for the singer's computer to load the vocals
 
@@ -25,6 +25,12 @@ function sharedSession(app) {
   const online = () => ws?.readyState === 1;
   const shared = () => joined && online();
   const send = m => { if (online()) ws.send(JSON.stringify(m)); };
+  /* how soon both computers can start: as long as a message takes from one to the other, and a little more */
+  let myTrip = null, theirTrip = null, told = null, ahead = false; // ahead: the vocals have been wanted
+  const otherHere = () => !!(producer ? peers.singer : peers.producer);
+  const lead = () => !otherHere() ? 0 : myTrip === null || theirTrip === null ? LEAD
+    : Math.min(800, Math.max(150, Math.round((myTrip + theirTrip) / 2) + MARGIN));
+  const tellTrip = again => { if (myTrip !== null && (again || told === null || Math.abs(told - myTrip) > 5)) send({ type: 'rtt', ms: told = myTrip }); };
 
   /* ---------- the vocals on both computers ---------- */
   // Each computer loads the rows itself. The start is agreed once both have them. n tells one playback from the next
@@ -49,7 +55,7 @@ function sharedSession(app) {
           link.ended();
           return 0;
         }
-        const at = now() + LEAD;
+        const at = now() + lead();
         send({ type: 'mixgo', n, at });
         return (at - now()) / 1000;
       },
@@ -113,15 +119,15 @@ function sharedSession(app) {
       au.play().catch(() => toast('A böngésző letiltotta a lejátszást. Nyomd meg a Lejátszás gombot.'));
     }, Math.max(0, at - now()));
   }
-  function play(pos) { const at = now() + LEAD; send({ type: 'play', at, pos }); startAt(at, pos); }
+  function play(pos) { const at = now() + lead(); send({ type: 'play', at, pos }); startAt(at, pos); }
   function halt(pos) { cancel(); au.pause(); au.currentTime = pos; }
   const stopBoth = () => { send({ type: 'stop' }); rec.stop(); };
 
-  async function listen(row, at) {
+  async function listen(row, link) {
     const take = app.rows.track(row);
     if (!take) return;
     cancel();
-    await rec.listenShared(async () => (await api('/takes/' + row)).arrayBuffer(), take, () => (at - now()) / 1000);
+    await rec.listenShared(take, link);
   }
 
   // recording over moved pieces waits until the row's audio has them in place
@@ -202,9 +208,14 @@ function sharedSession(app) {
     if (m.type === 'pong') {
       samples = [...samples.slice(-11), { sent: m.sent, received: local(), server: m.now }];
       offset = clockOffset(samples);
+      myTrip = Math.round(Math.min(...samples.map(x => x.received - x.sent)));
+      tellTrip();
     } else if (m.type === 'peers') {
       const arrived = producer && m.singer && !peers.singer;
       peers = m;
+      if (!otherHere()) theirTrip = null;
+      tellTrip(true);
+      if (arrived && ahead) send({ type: 'warm' });
       call.peers();
       if (producer && !m.singer) rec.showDelay(singerDelay = '');
       // only the producer can pause a recording, so it is saved if they leave
@@ -215,6 +226,8 @@ function sharedSession(app) {
       if (!m.singer) { singerReady = false; if (producer && singerPhase !== 'off') { singerPhase = 'off'; app.rows.live(null); halt(recFrom); toast('Az énekes lecsatlakozott'); } }
       hello(); show();
     } else if (m.type.startsWith('call')) call.receive(m);
+    else if (m.type === 'rtt') theirTrip = +m.ms || 0;
+    else if (m.type === 'warm') { if (!producer) rec.preload(); }
     else if (m.type === 'rows') apply(m);
     else if (m.type === 'reload') { stale = true; reloadWhenIdle(); }
     else if (m.type === 'hello' && producer) { rec.showDelay(singerDelay = m.delay ?? ''); singerReady = !!m.ready; singerUploading = !!m.uploading; singerPhase = m.recording || 'off'; app.rows.live(singerPhase === 'rec' ? m.row : null); show(); }
@@ -222,6 +235,7 @@ function sharedSession(app) {
     else if (m.type === 'delay') { if (!producer) rec.applyDelay(m.ms).then(report); }
     else if (m.type === 'calibrate') { if (!producer) rec.measure().then(report); }
     else if (m.type === 'rec' && producer) {
+      rec.say('');
       singerPhase = m.phase; recFrom = m.pos; app.rows.live(m.phase === 'rec' ? m.row : null); show();
       rec.stop();
       m.phase === 'rec' ? startAt(m.at, m.pos) : halt(m.pos);
@@ -235,7 +249,7 @@ function sharedSession(app) {
     else if (rec.recording()) return;
     else if (m.type === 'play') { rec.stop(); startAt(m.at, m.pos); }
     else if (m.type === 'pause' || m.type === 'seek') { rec.stop(); halt(m.pos); }
-    else if (m.type === 'listen') listen(m.take, m.at);
+    else if (m.type === 'listen') listen(m.take, duetLink(m.n));
     else if (m.type === 'mixload' && !producer) {
       // a measurement, say, is not interrupted
       if (rec.holding() && !rec.mixing()) return send({ type: 'mixready', n: m.n, busy: true });
@@ -249,6 +263,7 @@ function sharedSession(app) {
     // the producer deleted these: the singer's copies go too
     if (!producer) for (const r of app.rows.all()) if (!s.rows.some(x => x.id === r.id)) rec.forget(r.id).catch(() => {});
     app.rows.set(s);
+    if (!producer) rec.prepare(s.selected);
   }
   async function edit(path, method, body) {
     try { await api(path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); }
@@ -262,6 +277,8 @@ function sharedSession(app) {
     select: row => edit('/selected', 'PUT', { row }),
     mix: rows => edit('/mix', 'PUT', { rows }),
     clips: rows => edit('/clips', 'PUT', { rows }),
+    colors: rows => edit('/colors', 'PUT', { rows }),
+    markers: markers => edit('/markers', 'PUT', { markers }),
     // the row's audio is replaced by one with its moved pieces written into place
     async bake(take, kept, flat) {
       const next = await rec.rearrange(await (await api('/takes/' + take.id)).arrayBuffer(), take, kept);
@@ -281,11 +298,11 @@ function sharedSession(app) {
       }
     },
     async play(row) {
-      if (!producer && rec.holding()) return toast('A felvételt a producer irányítja');
+      if (!producer) return toast('A felvételt a producer irányítja');
       if (singerPhase !== 'off' || rec.recording()) return toast('Előbb szüneteltesd a felvételt');
-      const at = now() + LISTEN;
-      send({ type: 'listen', take: row, at });
-      await listen(row, at);
+      const link = shared() && peers.singer ? duetLink(Date.now()) : null;
+      if (link) send({ type: 'listen', take: row, n: link.n });
+      await listen(row, link);
     },
   });
 
@@ -341,6 +358,7 @@ function sharedSession(app) {
     if (producer) rec.showDelay('');
     connect();
     call.start();
+    rec.warm(); // the beat is decoded now, not at the first press
     show();
     // recordings that didn't get through last time
     for (const row of await rec.pending(id).catch(() => [])) if (!queue.has(row)) queue.set(row, {});
@@ -415,6 +433,10 @@ function sharedSession(app) {
       if (shared() && (pending || !au.paused)) { send({ type: 'pause', pos: au.currentTime }); halt(au.currentTime); }
       return true;
     },
+    // seconds from the singer pressing record to the beat
+    startIn: () => lead() / 1000,
+    // the vocals are about to be wanted: both computers read them in advance
+    warm() { ahead = true; if (joined && producer) send({ type: 'warm' }); },
     // called as the producer starts the song with the vocals: the singer's computer plays it too. null when it can't
     together() {
       if (!shared() || !producer || !peers.singer) return null;
@@ -441,7 +463,7 @@ function sharedSession(app) {
       else {
         cancel(); au.pause();
         const command = { type: 'record', pos: au.currentTime, row: app.rows.selected() };
-        if (!app.rows.moved(command.row)) send(command);
+        if (!app.rows.moved(command.row)) { rec.say('Indítás az énekes gépén…'); send(command); }
         else if (singerUploading) toast('Az énekes még tölt fel. Próbáld újra egy pillanat múlva');
         else prepare(command);
       }
@@ -474,7 +496,8 @@ function sharedSession(app) {
     songChanged: show,
     take: upload,
     // the session's rows and recordings as the server has them now, or null outside a session
-    shared: async () => joined ? (await api()).json() : null,
+    // kept current by the server's messages, so recording needn't wait to ask for them
+    shared: async () => joined ? { rows: app.rows.all(), takes: app.rows.takes() } : null,
     fetchShared: async takeId => (await api('/takes/' + takeId)).arrayBuffer(),
   };
 }

@@ -4,6 +4,9 @@
 const ROW_HEIGHT = 38, LOWEST = 28, HIGHEST = 160; // a row's height, which Ctrl + wheel changes
 const MAXBINS = 200000;
 
+// what a row can be coloured; a row's "color" is its place in this list, counted from 1
+const COLORS = ['#ff6b6b', '#ff9f43', '#ffd93d', '#a3d65c', '#4cd4a0', '#45c8dc', '#5c9dff', '#8f7cff', '#d672e8', '#ff7eb0'];
+
 // the name of a row's downloaded file, with its number in front so files keep the order of the list
 const rowFile = (number, name) => String(number).padStart(3, '0') + ' ' + (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim() || 'sáv') + '.wav';
 
@@ -58,7 +61,7 @@ const within = (clips, take) => clips
 // app: { list, search (input), muteAll (button), selectAll (button), undo (button), remove (button, for a piece), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
   const { list, search, muteAll, selectAll, undo: undoButton, remove: pieceButton, card, rec, toast } = app;
-  let state = { rows: [], selected: null, takes: [] }, store = null, live = null;
+  let state = { rows: [], selected: null, takes: [], markers: [] }, store = null, live = null;
   let shown = [], fetching = 0; // shown: the rows that match the search
   const marked = new Set(), history = []; // marked: rows selected besides the one that records. history: edits to undo
   const previews = new Map(); // row id -> { v: version drawn, data, loading }
@@ -105,6 +108,7 @@ function vocalRows(app) {
     list.replaceChildren(...shown.map(r => {
       const li = element('li', '', { id: r.id });
       li.classList.toggle('on', r.id === state.selected);
+      if (COLORS[r.color - 1]) { li.classList.add('tinted'); li.style.setProperty('--tint', COLORS[r.color - 1]); }
       li.classList.toggle('marked', marked.has(r.id));
       li.title = r.name + ' (dupla kattintás: átnevezés)';
       const mute = element('button', 'M', { mix: 'mute' }), solo = element('button', 'S', { mix: 'solo' });
@@ -144,7 +148,7 @@ function vocalRows(app) {
   const shownRecording = () => state.selected + ':' + entry(state.selected)?.v;
   function set(next) {
     const before = state.selected, recording = shownRecording();
-    state = { rows: next.rows || [], selected: next.selected ?? null, takes: next.takes || [] };
+    state = { rows: next.rows || [], selected: next.selected ?? null, takes: next.takes || [], markers: next.markers || [] };
     if (!current()) state.selected = state.rows[0]?.id ?? null;
     for (const id of previews.keys()) if (!state.rows.some(r => r.id === id)) previews.delete(id);
     for (const id of marked) if (id === state.selected || !find(id)) marked.delete(id);
@@ -221,7 +225,7 @@ function vocalRows(app) {
     if (at < 0 || !confirm(`Törlöd a(z) „${state.rows[at].name}” sávot a felvételével együtt? Ez nem vonható vissza.`)) return;
     const rows = state.rows.filter(r => r.id !== id);
     const selected = state.selected === id ? rows[Math.min(at, rows.length - 1)]?.id : state.selected;
-    set({ rows, selected, takes: state.takes.filter(t => t.id !== id) });
+    set({ ...state, rows, selected, takes: state.takes.filter(t => t.id !== id) });
     run(() => store.remove(id));
   }
   function select(id) {
@@ -391,6 +395,42 @@ function vocalRows(app) {
     app.redraw();
   }
 
+  /* ---------- colours, for the selected rows and those with selected pieces ---------- */
+  function color(n) {
+    if (!store) return toast('Előbb töltsd be a dalszöveget és a zenét');
+    const ids = new Set([...selection(), ...chosenRows().map(g => g.id)]);
+    if (!ids.size) return toast('Előbb adj hozzá egy sávot');
+    set({ ...state, rows: state.rows.map(r => ids.has(r.id) ? { ...r, color: n || undefined } : r) });
+    run(() => store.colors([...ids].map(id => ({ id, color: n }))));
+  }
+  const colorOf = id => COLORS[find(id)?.color - 1];
+
+  /* ---------- markers: named places in the song, shown under the time bar ---------- */
+  const MARKS = 200;
+  function keepMarkers(markers) {
+    set({ ...state, markers: markers.sort((a, b) => a.t - b.t) });
+    run(() => store.markers(state.markers));
+  }
+  // a new marker at a song position, without a name yet. Where there is one already, it is renamed
+  function mark(at) {
+    if (!store) return toast('Előbb töltsd be a dalszöveget és a zenét');
+    const there = state.markers.find(m => Math.abs(m.t - at) < .05);
+    if (there) return renameMarker(there.id);
+    if (state.markers.length >= MARKS) return toast('Túl sok a jelölő');
+    keepMarkers([...state.markers, { id: Math.max(Date.now(), ...state.markers.map(m => m.id + 1)), t: round(Math.max(0, at)), name: '' }]);
+    toast('Jelölő lerakva. Dupla kattintással nevezheted el.');
+  }
+  function renameMarker(id) {
+    const found = state.markers.find(m => m.id === id);
+    const given = found && prompt('A jelölő neve', found.name);
+    if (given === null || given === undefined) return;
+    keepMarkers(state.markers.map(m => m.id === id ? { ...m, name: given.trim().slice(0, 60) } : m));
+  }
+  function removeMarker(id) {
+    const found = state.markers.find(m => m.id === id);
+    if (found && confirm(found.name ? `Törlöd a(z) „${found.name}” jelölőt?` : 'Törlöd a jelölőt?')) keepMarkers(state.markers.filter(m => m.id !== id));
+  }
+
   /* ---------- recording over moved pieces: the audio is first rewritten with them in place ---------- */
   const moved = id => !!find(id)?.clips?.some(c => c[2]);
   async function bake(id) {
@@ -468,10 +508,11 @@ function vocalRows(app) {
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
-  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected })); } catch (e) { toast('A böngésző nem tudta tárolni a sávokat'); } };
+  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected, markers: state.markers })); } catch (e) { toast('A böngésző nem tudta tárolni a sávokat'); } };
   const localStore = key => ({
     label: 'Kijelölt sáv', playText: 'Lejátszás',
     add: () => persist(key), rename: () => persist(key), select: () => persist(key), mix: () => persist(key), clips: () => persist(key),
+    colors: () => persist(key), markers: () => persist(key),
     remove: id => { persist(key); return rec.forget(id); },
     async bake(take, kept, flat) {
       const drawn = await rec.rearrangeLocal(take.id, kept);
@@ -502,6 +543,7 @@ function vocalRows(app) {
   return {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
+    color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
     range: () => sel?.range, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
@@ -535,5 +577,5 @@ function vocalRows(app) {
 }
 
 if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard, edited, united, later, withStretch, within };
-else window.vocalRows = vocalRows;
+else Object.assign(window, { vocalRows, ROW_COLORS: COLORS });
 }

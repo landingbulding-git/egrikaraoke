@@ -2,7 +2,7 @@
 // so a take lines up with the beat once the computer's own audio delay is taken off.
 {
 const TAIL = .6, MAXDELAY = 600;
-const START = .1, SHARED_START = .35; // seconds from pressing record to the beat; in a session the other computer needs the time to hear of it
+const START = .1; // seconds from pressing record to the beat; in a session longer if the other computer needs it to hear of it
 const CLICKS = 6, EVERY = .7, QUIET = .3; // delay measurement
 const BINS = 50; // points per second in the drawn voice waveform
 const RATE = 48000; // fixed: some computers run at 192 kHz, which makes the vocal too big to upload
@@ -177,7 +177,8 @@ function recorder(el, app) {
   const delay = v => Math.min(MAXDELAY, Math.max(0, Math.round(+v || 0)));
   const session = () => app.session?.() || undefined;
   const held = new Map(); // recordings the browser refused to store
-  const get = async id => held.get(id) || tx('takes', 'readonly', s => s.get(id));
+  let recent = null; // the recording last read or stored, so that recording into it again needn't wait for the browser
+  const get = async id => held.get(id) || (recent?.id === id ? recent : tx('takes', 'readonly', s => s.get(id)).then(t => { if (t) recent = t; return t; }));
   const mine = async id => {
     const t = id && await get(id);
     return t && t.song === song && t.session === session() && t.rate === RATE ? t : undefined;
@@ -190,6 +191,7 @@ function recorder(el, app) {
       const samples = voiced(t), { first, v } = envelope(samples, t.rate, t.from);
       await tx('info', 'readwrite', s => s.put({ id: t.id, song: t.song, session: t.session, sent: t.sent, from: t.from, length: samples.length / t.rate, v: t.v, first, peaks: v }));
       held.delete(t.id);
+      recent = t;
     } catch (e) {
       held.set(t.id, t);
       app.toast('A böngésző nem tudta tárolni a felvételt. Töltsd le, mielőtt bezárod az oldalt.');
@@ -236,7 +238,7 @@ function recorder(el, app) {
   const buttons = phase => {
     const on = phase === 'rec';
     recBtn.classList.toggle('on', on);
-    recBtn.title = on ? 'Felvétel szüneteltetése' : 'Felvétel';
+    recBtn.title = on ? 'Felvétel szüneteltetése (R)' : 'Felvétel (R)';
     recBtn.setAttribute('aria-label', recBtn.title);
   };
   function set(s, msg = '') {
@@ -300,6 +302,7 @@ function recorder(el, app) {
     micSel.hidden = false; q('[data-a=mic]').hidden = true;
     if (now.deviceId) store('karaoke-mic', now.deviceId);
     warm();
+    fetchAhead(app.row?.());
     app.changed?.();
   }
   function micOff() {
@@ -333,13 +336,13 @@ function recorder(el, app) {
     o.frequency.value = 1500; g.gain.setValueAtTime(level, when); g.gain.exponentialRampToValueAtTime(.001, when + .06);
     o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + .07); nodes.push(o);
   }
-  const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); };
+  const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); const other = tied; tied = null; other?.ended(); };
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
   // plays the beat from `position` and captures from there
   function roll(buffer, position) {
     from = position; until = Infinity; live = null;
-    t0 = frameAfter(session() ? SHARED_START : START);
+    t0 = frameAfter(session() ? Math.max(START, app.startIn?.() ?? .35) : START);
     capture = [];
     play(buffer, t0, from).onended = () => pause();
     set('rec', '● Felvétel');
@@ -348,23 +351,36 @@ function recorder(el, app) {
   const hearing = () => Math.max(from, from + ctx.currentTime - (ctx.outputLatency || 0) - t0);
 
   // the row's recording to carry on with. In a session the shared file counts: it may have been recorded elsewhere
+  const arriving = new Map(); // downloads on their way, so that one is not fetched twice
+  const upToDate = (local, entry) => local && (!local.sent || local.v >= entry.v);
   async function current(id) {
     const local = await mine(id);
     const shared = await app.shared?.().catch(() => null);
     if (!shared) return local;
     if (!shared.rows.some(r => r.id === id)) throw Error('Ezt a sávot törölték');
     const entry = shared.takes.find(t => t.id === id);
-    if (!entry || (local && (!local.sent || local.v === entry.v))) return local;
-    const file = await ctx.decodeAudioData(await app.fetchShared(id));
+    if (!entry || upToDate(local, entry)) return local;
+    const key = id + ':' + entry.v;
+    if (!arriving.has(key)) arriving.set(key, download(id, entry).finally(() => arriving.delete(key)));
+    return arriving.get(key);
+  }
+  async function download(id, entry) {
+    const file = await (await audio()).decodeAudioData(await app.fetchShared(id));
     // the shared file has no delay in it. Older ones start where the beat starts
     const ms = delay(delayIn.value), late = Math.round(ms / 1000 * RATE);
     const part = file.getChannelData(0).subarray(entry.trimmed ? 0 : Math.round(entry.from * RATE));
     const raw = new Float32Array(late + part.length);
     raw.set(part, late);
     const found = { id, song, from: entry.from, rate: RATE, delay: ms, clipped: false, raw, session: session(), sent: true, v: entry.v };
+    // sung into meanwhile: that is the newer one
+    const now = await mine(id);
+    if (upToDate(now, entry)) return now;
     await keep(found);
     return found;
   }
+
+  // only once the page may use audio, and not while something else is going on
+  const fetchAhead = id => { if (id && ctx?.state === 'running' && state === 'idle' && session()) current(id).catch(() => {}); };
 
   // records into a row from wherever the song is
   async function record(at, row) {
@@ -452,22 +468,23 @@ function recorder(el, app) {
     set('play', 'A sáv lejátszása');
   }
 
-  // a row from the shared session. entry: {from, trimmed}; due(): seconds until both computers begin
-  let asked = 0;
-  async function listenShared(fetchData, entry, due) {
+  // a row from the shared session. link: ties it to the other computer's playback, as with the vocals
+  let asked = 0, tied = null;
+  async function listenShared(entry, link) {
     if (state === 'play' || state === 'busy') stop();
     if (state !== 'idle') return app.toast('Előbb állítsd meg');
-    const mineNow = ++asked;
+    const mineNow = ++asked, dropped = () => state !== 'busy' || mineNow !== asked;
     set('busy', 'Betöltés…');
+    tied = link;
     const buffer = await loadBeat();
-    const file = await ctx.decodeAudioData(await fetchData());
-    if (state !== 'busy' || mineNow !== asked) return;
-    const row = kept({ buffer: file, at: entry.trimmed ? entry.from : 0 }, entry.regions), voice = row.buffer;
+    const row = kept(await clipFor(entry), entry.regions), voice = row.buffer;
+    if (dropped()) return;
     app.pause();
-    const wait = due();
+    const wait = link ? await link.start() : START;
+    if (dropped()) return;
     from = (entry.regions?.[0]?.[0] ?? entry.from) + Math.max(0, .1 - wait); t0 = frameAfter(Math.max(.1, wait));
     const inFile = from - row.at;
-    if (inFile >= voice.duration) return set('idle');
+    if (inFile >= voice.duration) return stop();
     play(voice, t0, inFile).onended = () => stop();
     play(buffer, t0, from);
     set('play', 'A sáv lejátszása');
@@ -479,12 +496,32 @@ function recorder(el, app) {
     buffer.copyToChannel(samples, 0);
     return buffer;
   };
-  // a row's audio with its pieces in place
+  // a row's audio with its pieces in place. Remembered until the pieces change
+  const placed = new WeakMap();
   const kept = (clip, regions) => {
     if (!regions) return clip;
-    const row = arranged(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, regions);
-    return { buffer: bufferOf(row.samples, clip.buffer.sampleRate), at: row.at };
+    const key = JSON.stringify(regions);
+    let found = placed.get(clip);
+    if (found?.key !== key) {
+      const row = arranged(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, regions);
+      placed.set(clip, found = { key, buffer: bufferOf(row.samples, clip.buffer.sampleRate), at: row.at });
+    }
+    return found;
   };
+
+  /* ---------- ready in advance, so that pressing play needn't wait ---------- */
+  let ahead = false, due = 0, reading = false;
+  function preload() { ahead = true; clearTimeout(due); due = setTimeout(readAhead, 300); }
+  async function readAhead() {
+    if (reading) return preload();
+    reading = true;
+    try {
+      await loadBeat();
+      // one at a time, and not while anything else is going on
+      for (const t of app.tracks()) if (t.audible && state === 'idle') kept(await clipFor(t), t.regions);
+    } catch (e) {} // whatever is missing is read when it is played
+    reading = false;
+  }
   // a row's audio, and the song position where it begins
   async function readClip(track) {
     if (session()) {
@@ -528,7 +565,7 @@ function recorder(el, app) {
     await Promise.all([1, 2, 3, 4].map(async () => {
       while (next < wanted.length && mix === m) {
         const t = wanted[next++];
-        try { loaded.set(t.id, await clipFor(t)); } catch (e) {}
+        try { const clip = await clipFor(t); kept(clip, t.regions); loaded.set(t.id, clip); } catch (e) {}
         if (mix === m) status.textContent = `Ének betöltése: ${++done} / ${wanted.length}…`;
       }
     }));
@@ -559,6 +596,7 @@ function recorder(el, app) {
   // follows mute, solo and new recordings while the song plays
   function mixChanged() {
     const m = mix;
+    if (!m && ahead) preload();
     if (!m?.out) return;
     const tracks = app.tracks();
     for (const [id, volume] of m.rows) if (volume) volume.gain.value = tracks.some(t => t.id === id && t.audible) ? 1 : 0;
@@ -616,6 +654,7 @@ function recorder(el, app) {
   }
   async function forget(id) {
     held.delete(id);
+    if (recent?.id === id) recent = null;
     await tx('takes', 'readwrite', s => s.delete(id));
     await tx('info', 'readwrite', s => s.delete(id));
   }
@@ -712,6 +751,9 @@ function recorder(el, app) {
     mixing: () => !!mix,
     listen: id => { if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => listen(id)); },
     listenShared: (...a) => listenShared(...a).catch(fail),
+    preload, warm,
+    // the singer's computer fetches the selected row's recording before it is asked to record into it
+    prepare: id => fetchAhead(id),
     song: () => song,
     // the row being recorded into
     row: () => tk?.id,
@@ -773,6 +815,7 @@ function recorder(el, app) {
     sent: (id, v) => {
       const t = held.get(id);
       if (t) Object.assign(t, { sent: true, v, fresh: [] });
+      if (recent?.id === id) Object.assign(recent, { sent: true, v, fresh: [] });
       return Promise.all([mark('takes', id, { sent: true, v, fresh: [] }), mark('info', id, { sent: true, v })]).catch(() => {});
     },
     // the song position the singer is hearing while recording or playing a take, otherwise null

@@ -116,7 +116,7 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 .tl-head .sep{width:1px;height:18px;margin:0 5px;background:var(--line)}.tl-head #zo{margin-left:auto}
 #area{display:flex;flex:1;min-height:0}
 #side{display:flex;flex-direction:column;width:clamp(190px,18vw,250px);border-right:1px solid var(--line)}
-.side-beat{display:flex;flex-direction:column;justify-content:center;gap:8px;height:112px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
+.side-beat{display:flex;flex-direction:column;justify-content:center;gap:8px;height:128px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
 .side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
 .side-beat .pill{color:var(--ink)}
 #rowSearch{width:100%;min-height:30px;padding:0 10px;font:inherit;color:var(--ink);background:#1a1b1e;border:0;border-radius:8px}
@@ -125,6 +125,12 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 #rowList li.none{color:var(--mut);cursor:default}
 #rowList li.marked{background:#e8955c12;box-shadow:inset 2px 0 #e8955c80}#rowList li.on{background:#e8955c22;box-shadow:inset 2px 0 var(--copper)}
 #rowList small{width:20px;color:var(--dim);font:400 11px "DM Mono",monospace}#rowList span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rowList li.tinted{background:color-mix(in srgb,var(--tint) 13%,#0000);box-shadow:inset 4px 0 var(--tint)}
+#rowList li.tinted.marked{background:color-mix(in srgb,var(--tint) 22%,#0000)}#rowList li.tinted.on{background:color-mix(in srgb,var(--tint) 32%,#0000)}
+#rowList li.tinted small{color:var(--tint)}
+.tl-head .menu summary{display:flex;align-items:center;gap:7px;min-height:30px;padding:0 10px;border-radius:8px;color:#d6d7da}.tl-head .menu summary:hover{background:#ffffff12}
+.tl-head .drop.swatches{grid-template-columns:repeat(6,30px);width:auto;gap:6px;padding:10px;top:calc(100% + 4px)}
+.drop.swatches button{justify-content:center;width:30px;min-height:30px;padding:0;border-radius:50%;background:var(--tint,#ffffff14)}.drop.swatches button:hover:enabled{background:var(--tint,#ffffff26);outline:2px solid #fff}
 #rowList li.quiet span{opacity:.45}
 #rowList button{min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:#ffffff0a;color:var(--mut)}#rowList button:hover{color:var(--ink)}#rowList button[data-remove]:hover{color:var(--red)}
 #rowList button[data-mix]{font-size:10px;font-weight:600}#rowList button[data-mix=mute][aria-pressed=true]{background:var(--red);color:#000}#rowList button[data-mix=solo][aria-pressed=true]{background:#f0b44c;color:#000}
@@ -234,7 +240,7 @@ body:not(.is-producer) .in-session-only{display:none}
     <button id="railKeys" title="Billentyűparancsok"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17 10h.01M8 14h8"/></svg></button>
   </nav>
   <div id="keys" hidden>
-    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Darab húzása</b><span>Áthelyezés</span><b>Húzás üres helyről</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
+    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>R</b><span>Felvétel vagy szünet</span><b>Shift + B</b><span>Vissza az elejére</span><b>Y</b><span>Jelölő a lejátszófejnél</span><b>Dupla kattintás jelölőn</b><span>Elnevezés</span><b>Jobb kattintás jelölőn</b><span>Törlés</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Darab húzása</b><span>Áthelyezés</span><b>Húzás üres helyről</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
     <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölés törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
   </div>
   <div id="cards">
@@ -270,10 +276,10 @@ body:not(.is-producer) .in-session-only{display:none}
 <div id="bar">
   <div id="clock"><span id="clockNow">0:00.00</span> <span id="clockDur"></span></div>
   <div class="transport">
-    <button id="toStart" title="Az elejére"><svg class="solid" viewBox="0 0 24 24"><path d="M7 6v12M19 6l-9 6 9 6z"/></svg></button>
+    <button id="toStart" title="Az elejére (Shift + B)"><svg class="solid" viewBox="0 0 24 24"><path d="M7 6v12M19 6l-9 6 9 6z"/></svg></button>
     <button id="back5" title="5 másodperc vissza (←)"><svg class="solid" viewBox="0 0 24 24"><path d="M11 7l-7 5 7 5zM20 7l-7 5 7 5z"/></svg></button>
     <button id="play" title="Lejátszás (Szóköz)" aria-label="Lejátszás"><svg class="solid i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><svg class="solid i-pause" viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z"/></svg></button>
-    <button class="r-rec producer-side" data-a="rec" title="Felvétel" aria-label="Felvétel"><i></i></button>
+    <button class="r-rec producer-side" data-a="rec" title="Felvétel (R)" aria-label="Felvétel"><i></i></button>
     <button id="fwd5" title="5 másodperc előre (→)"><svg class="solid" viewBox="0 0 24 24"><path d="M4 7l7 5-7 5zM13 7l7 5-7 5z"/></svg></button>
     <select id="rate" class="producer-side" aria-label="Sebesség"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
   </div>
@@ -292,6 +298,9 @@ body:not(.is-producer) .in-session-only{display:none}
       <button id="cutSplit" title="Kettévágás a lejátszófejnél (S)"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8H4v8h3M17 8h3v8h-3"/></svg>Kettévágás</button>
       <button id="cutRight" title="Minden törlése a lejátszófejtől jobbra (W)"><svg viewBox="0 0 24 24"><path d="M20 5v14M4 12h11M11 8l4 4-4 4"/></svg>Törlés jobbra</button>
       <button id="cutPiece" title="Kijelölés törlése (Delete)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Kijelölés törlése</button>
+      <span class="sep"></span>
+      <button id="addMark" title="Jelölő a lejátszófejnél (Y)"><svg viewBox="0 0 24 24"><path d="M6 21V4h11l-3 4 3 4H6"/></svg>Jelölő</button>
+      <details class="menu" id="colors"><summary title="A kijelölt sávok színe"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Szín</summary><div class="drop swatches"></div></details>
       <span class="sep"></span>
       <button id="undo" title="Visszavonás (Ctrl/⌘ + Z)"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-2"/></svg>Visszavonás</button>
       <button id="selectAll" title="Minden sáv kijelölése (Ctrl/⌘ + A)">Mind kijelölése</button>
@@ -363,7 +372,9 @@ document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer()||da
 const X=t=>t*pps;
 const total=()=>Math.max(dur,(D.words.length?D.words.at(-1).e:0)+5,30);
 function build(){inner.style.width=X(total())+'px';drawWave()}
-const RULER=32,BEAT=112; // the time bar, and under it the beat: both stay on top while the rows scroll
+const RULER=32,LANE=50,BEAT=128; // the time bar, down to LANE the markers, and the beat: all stay on top while the rows scroll
+const FLAG='#ffd36b';
+let flags=[]; // where the markers' flags were drawn: {id,t,from,to}
 const VOICE='#c98a62',CHOSEN='#ffb783',MUTED='#6b564a';
 // the loudest of v between two places in it
 const loudest=(v,a,b)=>{let m=0;for(let i=Math.max(0,Math.floor(a));i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];return m};
@@ -379,7 +390,7 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
   for(let s=Math.floor(t0/stepS)*stepS;s<t1;s+=stepS){const x=X(s)-sl;c.fillStyle='#ffffff0d';c.fillRect(x,RULER,1,H);
     c.fillStyle='#ffffff3d';c.fillRect(x,RULER-11,1,10);for(let k=1;k<5;k++)c.fillRect(X(s+k*stepS/5)-sl,RULER-6,1,5);
     c.fillStyle='#a2a3a9';c.fillText(fmt(s).replace(/\.00$/,''),x+5,15)}
-  if(peaks&&dur){const per=peaks.length/dur;c.fillStyle='#5fa7a5';bars(c,sl,W,0,dur,(RULER+BEAT)/2,34,(a,b)=>loudest(peaks,a*per,b*per))}
+  if(peaks&&dur){const per=peaks.length/dur;c.fillStyle='#5fa7a5';bars(c,sl,W,0,dur,(LANE+BEAT)/2,34,(a,b)=>loudest(peaks,a*per,b*per))}
   c.fillStyle='#ffffff14';c.fillRect(0,BEAT-1,W,1);
   if(!rows)return;
   // only the rows in view are drawn: 50 values a second, 0-99
@@ -388,7 +399,7 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
     const id=list[n].id,on=rows.isSelected(id),mid=y+high/2;
     if(on){c.fillStyle=id===rows.selected()?'#e8955c17':'#e8955c0c';c.fillRect(0,y,W,high)}
     c.fillStyle='#ffffff0a';c.fillRect(0,y+high-1,W,1);
-    const pieces=rows.view(id),v=rows.peaks(id),colour=!rows.audible(id)?MUTED:on?CHOSEN:VOICE;
+    const tint=rows.colorOf(id),pieces=rows.view(id),v=rows.peaks(id),colour=!rows.audible(id)?MUTED:tint||(on?CHOSEN:VOICE);
     const sing=(a,b,shift)=>{c.fillStyle=colour;bars(c,sl,W,a,b,mid,high*.34,(from,to)=>Math.sqrt(loudest(v,(from-shift)*50,(to-shift)*50)/99))};
     const box=(a,b,fill,edge)=>{const x=X(a)-sl,w=X(b)-X(a);if(x>W||x+w<0)return false;
       c.fillStyle=fill;c.beginPath();c.roundRect(x+.5,y+4,Math.max(1,w-1),high-9,Math.min(7,w/2));c.fill();
@@ -396,9 +407,19 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
     if(range?.ids.includes(id)){c.fillStyle='#ffffff17';c.fillRect(X(range.from)-sl,y,X(range.to)-X(range.from),high)}
     // no pieces: everything in the preview
     if(!pieces){sing(0,v.length/50,0);continue}
-    for(const[a,b,shift=0]of pieces)if(box(a,b,on?'#e8955c26':'#ffffff0c'))sing(a,b,shift);
+    for(const[a,b,shift=0]of pieces)if(box(a,b,tint?tint+(on?'40':'26'):on?'#e8955c26':'#ffffff0c',tint?tint+'66':undefined))sing(a,b,shift);
     for(const[a,b,shift=0]of rows.taken(id).inside)if(box(a,b,'#ffffff26','#fff'))sing(a,b,shift)}
-  c.restore()}
+  c.restore();drawMarkers(c,sl,W,H)}
+// a flag under the time bar for each marker, its name cut short where the next one begins, and a line down the editor
+function drawMarkers(c,sl,W,H){const marks=rows.markers();flags=[];c.font='600 11px "Inter Tight",sans-serif';
+  marks.forEach((m,i)=>{const x=X(m.t)-sl,room=i+1<marks.length?X(marks[i+1].t)-X(m.t)-2:1e4;
+    let label=m.name;while(label&&c.measureText(label).width+12>room)label=label.slice(0,-1);
+    const wide=Math.max(10,Math.min(room,label?c.measureText(label).width+12:12));
+    if(x>W||x+wide<0)return;
+    flags.push({id:m.id,t:m.t,from:x,to:x+wide});
+    c.fillStyle=FLAG+'59';c.fillRect(x,LANE-1,1,H);
+    c.fillStyle=FLAG;c.beginPath();c.roundRect(x,RULER+2,wide,LANE-RULER-4,[0,5,5,0]);c.fill();
+    if(label){c.fillStyle='#221800';c.fillText(label,x+6,RULER+13)}})}
 // many changes in a row (scrolling, previews arriving) are drawn once per frame
 let frame=0;
 const redraw=()=>{frame||=requestAnimationFrame(()=>{frame=0;drawWave()})};
@@ -429,15 +450,24 @@ let scrubbing=false;
 const rowAt=y=>Math.floor((y-BEAT+rowList.scrollTop)/rows.rowHeight());
 const rowUnder=y=>y>BEAT&&rows.list()[rowAt(y)];
 const timeAt=x=>Math.max(0,(x-tl.getBoundingClientRect().left+tl.scrollLeft)/pps);
+const flagAt=e=>{const r=tl.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;return y>RULER&&y<=LANE?flags.findLast(f=>x>=f.from&&x<=f.to):undefined};
+// naming blocks the page, which a recording on this computer wouldn't survive
+const naming=()=>rec.recording()?(toast('Előbb szüneteltesd a felvételt'),false):true;
+tl.addEventListener('dblclick',e=>{const f=flagAt(e);if(f&&naming())rows.renameMarker(f.id)});
+tl.addEventListener('contextmenu',e=>{const f=flagAt(e);if(!f)return;e.preventDefault();if(naming())rows.removeMarker(f.id)});
 // the pointer is followed until it is let go
 function follow(move,end){scrubbing=true;
   const up=ev=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);scrubbing=false;tl.style.cursor='';end(ev.type==='pointercancel')};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)}
 tl.addEventListener('pointermove',e=>{if(scrubbing)return;const y=e.clientY-tl.getBoundingClientRect().top,row=rowUnder(y),t=timeAt(e.clientX);
-  tl.style.cursor=y<=RULER?'pointer':y<=BEAT||rowsLocked()?'default':row&&rows.pieceAt(row.id,t)>=0?(e.altKey?'copy':'grab'):'crosshair'});
+  tl.style.cursor=y<=RULER||flagAt(e)?'pointer':y<=BEAT||rowsLocked()?'default':row&&rows.pieceAt(row.id,t)>=0?(e.altKey?'copy':'grab'):'crosshair'});
 tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.clientY-r.top;
   // below clientHeight is the scrollbar
-  if(rowsLocked()||e.button||y>tl.clientHeight)return;
+  if(e.button||y>tl.clientHeight)return;
+  // a click on a marker goes to it
+  const flag=flagAt(e);
+  if(flag)return jump(flag.t);
+  if(rowsLocked())return;
   if(y<=RULER){
     // vocals that were playing carry on from the new place
     const mixing=rec.mixing(),again=mixing&&!session?.singer();if(mixing)rec.stop();
@@ -485,7 +515,7 @@ const rec=recorder(document,{needSetup:()=>needSetup(),file:()=>audioFile,positi
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:(row,sung)=>rows.saved(row,sung),regions:row=>rows.regions(row),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
   bake:row=>rows.bake(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
-  elsewhere:()=>session?.elsewhere(),remoteDelay:ms=>session?.remoteDelay(ms),remoteCalibrate:()=>session?.remoteCalibrate(),measured:text=>session?.measured(text)});
+  elsewhere:()=>session?.elsewhere(),remoteDelay:ms=>session?.remoteDelay(ms),remoteCalibrate:()=>session?.remoteCalibrate(),measured:text=>session?.measured(text),startIn:()=>session?.startIn()});
 rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),download,toast});
@@ -498,13 +528,19 @@ $('undo').onclick=e=>{e.target.blur();rows.undo()};
 const removePiece=()=>{if(rowsLocked())return toast('Előbb szüneteltesd a felvételt');if(rec.busy())rec.stop();rows.removePiece()};
 $('cutPiece').onclick=e=>{e.currentTarget.blur();removePiece()};
 $('selectAll').onclick=e=>{e.target.blur();rows.toggleSelectAll()};
+const addMark=()=>rows.mark(now());
+$('addMark').onclick=e=>{e.currentTarget.blur();addMark()};
+// ten colours and none
+for(const[i,tint]of[...ROW_COLORS,''].entries()){const b=document.createElement('button');b.type='button';
+  b.title=tint?(i+1)+'. szín':'Nincs szín';b.setAttribute('aria-label',b.title);if(tint)b.style.setProperty('--tint',tint);else b.textContent='×';
+  b.onclick=()=>rows.color(tint?i+1:0);$('colors').lastElementChild.append(b)}
 // focus is dropped after seeking so Space keeps playing the song
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 
 /* ---------- transport + keys ---------- */
 // Beat or + Vocals: what Play lets you hear, and in a session the singer too
 let hearVocals=false;
-function hear(on){hearVocals=on;$('hearVocals').classList.toggle('on',on);$('hearBeat').classList.toggle('on',!on);
+function hear(on){hearVocals=on;if(on){rec.preload();session?.warm()}$('hearVocals').classList.toggle('on',on);$('hearBeat').classList.toggle('on',!on);
   if(!on){if(rec.mixing())rec.stop()}else if(!au.paused&&(!session||session.beforeMix()))rec.mix()}
 $('hearBeat').onclick=()=>hear(false);$('hearVocals').onclick=()=>hear(true);
 const playPause=()=>{
@@ -524,10 +560,13 @@ addEventListener('keydown',e=>{if(dashing()||e.target.matches('input,select,text
     if(command&&letter==='a'){e.preventDefault();return rows.toggleSelectAll()}
     if(command&&letter==='z'){e.preventDefault();return rows.undo()}
     if(k==='Delete'||k==='Backspace'){e.preventDefault();return removePiece()}
+    if(letter==='r'&&!command&&!e.altKey){e.preventDefault();if(!e.repeat)document.querySelector('.r-rec').click();return}
+    if(letter==='y'&&!command&&!e.altKey){e.preventDefault();if(!e.repeat&&naming())addMark();return}
     const kind={q:'left',s:'split',w:'right'}[letter];
     if(kind&&!command&&!e.altKey){e.preventDefault();return edit(kind)}
   }
   if(k===' '){e.preventDefault();playPause()}
+  else if(e.shiftKey&&letter==='b'&&!command){e.preventDefault();jump(0)}
   else if(k==='Escape'){if(rec.busy()){if(!(session?.singer()&&rec.holding()))rec.stop()}else{rows.clearSearch();rows.clearSelection()}}
   else if(k==='+'||k==='=')zoomTo(1.4);else if(k==='-')zoomTo(1/1.4);
   else if((k==='ArrowUp'||k==='ArrowDown')&&!session?.singer()){e.preventDefault();rows.step(k==='ArrowUp'?-1:1)}

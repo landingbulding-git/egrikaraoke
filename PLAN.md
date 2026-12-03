@@ -146,6 +146,8 @@ npx wrangler deploy
 
 **Done when:** two computers on different networks can run a full rehearsal and recording.
 
+**Quicker starts, shortcuts, markers, colours (2026-12-04):** how soon both computers start now follows the measured time a message takes (150–800 ms, at once when alone) instead of fixed waits; recording no longer asks the server for the session first; the beat, the rows and the selected row's recording are read in advance. R records or pauses, Shift + B returns to 0:00, Y puts a marker at the playhead (double click names it, right click deletes it). Selected rows can be given one of ten colours.
+
 ## Phase 4: Live talk
 
 - **Built (2026-12-03):** voice only, directly between the two browsers (WebRTC, `public/call.js`); the session's WebSocket carries the offer, answer and candidates. Each side has its own microphone button (off at first) and one to silence the other. While the singer records or measures the delay, the producer is not heard on the singer's computer. The producer can hear a take live, slightly behind the beat. The vocal is still recorded locally.
