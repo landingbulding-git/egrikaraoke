@@ -1,4 +1,4 @@
-// The producer's downloads: every row as its own file in a ZIP, and the whole song mixed into one file.
+// The producer's downloads: every row as its own file in a ZIP, and the vocals mixed into one file.
 {
 const LOUDEST = .999;
 
@@ -33,21 +33,21 @@ function zipper(now = new Date()) {
   };
 }
 
-// Adds mono rows onto the beat. beat: the channels of the song
-function mixer(beat, rate) {
-  let out = [beat[0], beat[1] || beat[0]].map(channel => Float32Array.from(channel));
+// Adds mono rows into one track that starts where the song starts. frames: the length of the song
+function mixer(frames, rate) {
+  let out = new Float32Array(frames);
   return {
     // at: the song position where the samples begin, in seconds
     add(samples, at) {
-      const start = Math.round(at * rate), length = start + samples.length;
-      if (length > out[0].length) out = out.map(channel => { const longer = new Float32Array(length); longer.set(channel); return longer; });
-      for (const channel of out) for (let i = 0; i < samples.length; i++) channel[start + i] += samples[i];
+      const start = Math.round(at * rate), end = start + samples.length;
+      if (end > out.length) { const longer = new Float32Array(end); longer.set(out); out = longer; }
+      for (let i = 0; i < samples.length; i++) out[start + i] += samples[i];
     },
     // the whole mix is turned down if its loudest point would clip
     finish() {
       let peak = 0;
-      for (const channel of out) for (const x of channel) if (Math.abs(x) > peak) peak = Math.abs(x);
-      if (peak > LOUDEST) for (const channel of out) for (let i = 0; i < channel.length; i++) channel[i] *= LOUDEST / peak;
+      for (const x of out) if (Math.abs(x) > peak) peak = Math.abs(x);
+      if (peak > LOUDEST) for (let i = 0; i < out.length; i++) out[i] *= LOUDEST / peak;
       return out;
     },
   };
@@ -77,13 +77,13 @@ function downloads(app) {
       }
       app.download(`${app.name() || 'song'} rows.zip`, zip.finish(), 'application/zip');
     }),
-    // the beat with the rows that are heard
-    song: () => run(async () => {
+    // the rows that are heard, together in one file without the beat
+    vocals: () => run(async () => {
       const tracks = app.rows.tracks().filter(t => t.audible);
       if (!tracks.length) throw Error('No recorded row is unmuted');
-      app.toast('Mixing the song…');
-      const data = await app.rec.songData(tracks, i => naming(i, tracks));
-      app.download(`${app.name() || 'song'} full song.wav`, data, 'audio/wav');
+      app.toast('Mixing the vocals…');
+      const data = await app.rec.vocalsData(tracks, i => naming(i, tracks));
+      app.download(`${app.name() || 'song'} vocals.wav`, data, 'audio/wav');
     }),
   };
 }

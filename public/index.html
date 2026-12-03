@@ -89,7 +89,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
   <details class="menu"><summary>File</summary><div class="drop">
     <label class="fb" id="lbT">Upload lyrics (timed SRT / JSON)<input id="fT" type="file" accept=".srt,.json"></label>
     <label class="fb" id="lbA">Upload sound (MP3)<input id="fA" type="file" accept="audio/*,.mp3,.wav"></label>
-    <hr><button id="dlRows">Download all rows (ZIP)</button><button id="dlSong">Download full song with vocals (WAV)</button>
+    <hr><button id="dlRows">Download all rows (ZIP)</button><button id="dlVocals">Download vocals in one (WAV)</button>
     <hr><button id="sJ">Save JSON</button><button id="sS">Save SRT</button>
   </div></details>
   <details class="menu" id="sMenu"><summary>Session</summary><div class="drop">
@@ -226,7 +226,7 @@ const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,p
 rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),card:$('rec').querySelector('.r-row'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),download,toast});
-$('dlRows').onclick=exporting.allRows;$('dlSong').onclick=exporting.song;
+$('dlRows').onclick=exporting.allRows;$('dlVocals').onclick=exporting.vocals;
 $('muteAll').onclick=e=>{e.target.blur();rows.toggleAll()};
 $('playMix').onclick=e=>{e.target.blur();if(!rec.mixing()&&session&&!session.beforeMix())return;rec.mix()};
 // focus is dropped after seeking so Space keeps playing the song
