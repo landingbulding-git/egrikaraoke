@@ -80,16 +80,19 @@ function padWav(buffer, from) {
   return out.buffer;
 }
 
-// A row's audio with its pieces where they belong and nothing else, each faded in and out over 5 ms so cuts don't click.
+// A row's audio with its pieces where they belong, mixed where they overlap, and nothing else, each faded in and out over 5 ms so cuts don't click.
 // at: the song position of the first sample. regions: [[from,to,moved]], where `moved` takes the audio from that much
 // earlier. No regions: the audio as it is. Returns the samples and where they begin
 function arranged(samples, rate, at, regions) {
   if (!regions) return { samples, at };
-  const joined = [];
-  // pieces that only touch, as after a split, play on without a fade
+  const joined = [], latest = new Map();
+  // pieces of the same audio that touch, as after a split, play on without a fade. Where they cover each other it is
+  // heard once
   for (const [a, b, moved = 0] of regions) {
-    const last = joined.at(-1);
-    if (last && a - last[1] < .001 && Math.abs(moved - last[2]) < .001) last[1] = b; else joined.push([a, b, moved]);
+    const key = Math.round(moved * 1000), last = latest.get(key);
+    if (last && a - last[1] < .001) { last[1] = Math.max(last[1], b); continue; }
+    const next = [a, b, moved];
+    joined.push(next); latest.set(key, next);
   }
   const origin = Math.min(at, ...joined.map(r => r[0]));
   const end = Math.max(at + samples.length / rate, ...joined.map(r => r[1]));
@@ -99,16 +102,16 @@ function arranged(samples, rate, at, regions) {
     if (source < 0) { n += source; start -= source; source = 0; }
     n = Math.min(n, samples.length - source, out.length - start);
     if (n <= 0) continue;
-    out.set(samples.subarray(source, source + n), start);
     const fade = Math.min(Math.round(.005 * rate), n >> 1);
-    for (let i = 0; i < fade; i++) { out[start + i] *= i / fade; out[start + n - 1 - i] *= i / fade; }
+    // added, so that pieces lying on each other are all heard
+    for (let i = 0; i < n; i++) out[start + i] += samples[source + i] * (i < fade ? i / fade : n - 1 - i < fade ? (n - 1 - i) / fade : 1);
   }
   return { samples: out, at: origin };
 }
 
 // the arranged audio cut to run from the first piece to the last, to be stored as the row's recording
 function flattened(samples, rate, at, regions) {
-  const all = arranged(samples, rate, at, regions), from = regions[0][0], to = regions.at(-1)[1];
+  const all = arranged(samples, rate, at, regions), from = regions[0][0], to = Math.max(...regions.map(r => r[1]));
   return { from, samples: all.samples.slice(Math.round((from - all.at) * rate), Math.round((to - all.at) * rate)) };
 }
 

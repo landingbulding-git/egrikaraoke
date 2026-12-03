@@ -24,10 +24,10 @@ const round = t => Math.round(t * 1000) / 1000;
 function edited(clips, kind, at) {
   const t = round(at);
   if (kind === 'split') {
-    const i = clips.findIndex(([a, b]) => at > a + EDGE && at < b - EDGE);
-    if (i < 0) return null;
-    const [a, b, ...moved] = clips[i];
-    return [...clips.slice(0, i), [a, t, ...moved], [t, b, ...moved], ...clips.slice(i + 1)];
+    const under = ([a, b]) => at > a + EDGE && at < b - EDGE;
+    if (!clips.some(under)) return null;
+    // pieces lying on each other are all cut
+    return clips.flatMap(c => under(c) ? [[c[0], t, ...c.slice(2)], [t, ...c.slice(1)]] : [[...c]]).sort((x, y) => x[0] - y[0]);
   }
   const left = kind === 'left';
   if (!clips.some(([a, b]) => left ? a < at - EDGE : b > at + EDGE)) return null;
@@ -35,33 +35,16 @@ function edited(clips, kind, at) {
     ? (b > at + EDGE ? [[Math.max(a, t), b, ...moved]] : [])
     : (a < at - EDGE ? [[a, Math.min(b, t), ...moved]] : []));
 }
-// the clips divided into what lies between two song positions and what lies outside them
-function cut(clips, from, to) {
-  const inside = [], outside = [];
-  for (const [a, b, ...moved] of clips) {
-    if (Math.min(b, to) - Math.max(a, from) <= EDGE) { outside.push([a, b, ...moved]); continue; }
-    inside.push([round(Math.max(a, from)), round(Math.min(b, to)), ...moved]);
-    if (from > a + EDGE) outside.push([a, round(from), ...moved]);
-    if (b > to + EDGE) outside.push([round(to), b, ...moved]);
-  }
-  return { inside, outside };
-}
+// the stretches covered by clips that may lie on each other, for audio that has been mixed into place
+const united = clips => clips.map(([a, b]) => [a, b]).sort((x, y) => x[0] - y[0]).reduce((out, [a, b]) => {
+  const last = out.at(-1);
+  if (last && a < last[1] - .001) last[1] = Math.max(last[1], b); else out.push([a, b]);
+  return out;
+}, []);
 // a clip `by` seconds later, still playing the same audio
 function later([a, b, moved = 0], by) {
   const total = round(moved + by);
   return [round(a + by), round(b + by), ...(total ? [total] : [])];
-}
-// groups: [{parts,others}], one for each row, whose parts all travel the same distance. The allowed distance nearest to
-// `by`: no part lands on one of the others in its row, or before the start of the song
-function room(groups, by) {
-  const taken = [];
-  for (const { parts, others } of groups) for (const [a, b] of parts) {
-    taken.push([-Infinity, -a]);
-    for (const [c, d] of others) taken.push([c - b, d - a]);
-  }
-  const free = x => taken.every(([low, high]) => x <= low + .001 || x >= high - .001);
-  if (free(by)) return by;
-  return taken.flat().filter(x => isFinite(x) && free(x)).reduce((best, x) => Math.abs(x - by) < Math.abs(best - by) ? x : best, Infinity);
 }
 // a stretch that has just been sung is kept, whatever was deleted there before
 const withStretch = (clips, [from, to]) => clips
@@ -79,7 +62,7 @@ function vocalRows(app) {
   let shown = [], fetching = 0; // shown: the rows that match the search
   const marked = new Set(), history = []; // marked: rows selected besides the one that records. history: edits to undo
   const previews = new Map(); // row id -> { v: version drawn, data, loading }
-  // sel: what is selected on the waveforms, { pieces: [{id,start}] } or { range: {from,to,ids} }
+  // sel: what is selected on the waveforms, { pieces: [{id,clip}] }, or while a rectangle is dragged { range: {from,to,ids} }
   // dragged: row id -> its clips while they are being dragged
   let sel = null, dragged = null;
   let sung = null; // the stretch being recorded, or just recorded and not yet stored: { id, span, v }
@@ -145,7 +128,7 @@ function vocalRows(app) {
     if (take && store && !empty) buttons.append(element('button', store.playText, { card: 'play' }), element('button', 'WAV letöltése', { card: 'wav' }));
     card.replaceChildren(element('small', label), element('b', row.name),
       element('small', !take ? 'Még nincs felvétel' : empty ? 'Minden törölve'
-        : `${clock(kept ? kept[0][0] : take.from)} – ${clock(kept ? kept.at(-1)[1] : take.from + take.length)}`),
+        : `${clock(kept ? kept[0][0] : take.from)} – ${clock(kept ? Math.max(...kept.map(c => c[1])) : take.from + take.length)}`),
       ...(marked.size ? [element('small', `${selection().size} sáv kijelölve szerkesztésre`)] : []), buttons);
   }
 
@@ -297,7 +280,7 @@ function vocalRows(app) {
     }
     if (!changes.length) return toast(kind === 'split' ? 'A lejátszófej nincs felvételen a kijelölt sávokban' : `A kijelölt sávokban nincs mit törölni a lejátszófejtől ${kind === 'left' ? 'balra' : 'jobbra'}`);
     // after a split the pieces to the right of the cut are the selected ones
-    sel = kind === 'split' ? { pieces: changes.map(c => ({ id: c.id, start: round(at) })) } : null;
+    sel = kind === 'split' ? { pieces: changes.flatMap(c => c.clips.filter(k => Math.abs(k[0] - round(at)) < EDGE).map(clip => ({ id: c.id, clip }))) } : null;
     remember(changes);
     const done = { split: 'Kettévágva', left: 'Törölve a lejátszófejtől balra', right: 'Törölve a lejátszófejtől jobbra' }[kind];
     toast(`${done}: ${changes.length} sáv`);
@@ -319,15 +302,18 @@ function vocalRows(app) {
     keepClips(changes.map(c => ({ id: c.id, clips: c.before })));
   }
 
-  /* ---------- selecting on the waveforms: a piece with a click, any stretch of one or more rows by dragging.
-     What is selected can be deleted, dragged to another time, or copied there ---------- */
+  /* ---------- selecting on the waveforms: a piece with a click, every piece a dragged rectangle touches, on one row
+     or several. What is selected can be deleted, dragged to any time, even onto other pieces, or copied there ---------- */
   const pieces = id => { const take = entry(id); return take && id !== live ? regions(id) || [[take.from, take.from + take.length]] : []; };
-  const pieceAt = (id, at) => pieces(id).findIndex(([a, b]) => at >= a && at < b);
+  // the piece on top at a song position: of those lying on each other, the one that starts last is drawn over the rest
+  const pieceAt = (id, at) => pieces(id).findLastIndex(([a, b]) => at >= a && at < b);
+  const same = (c, d) => [0, 1, 2].every(i => Math.abs((c[i] || 0) - (d[i] || 0)) < EDGE);
   // a row's clips divided into the selected ones and the rest
   function taken(id) {
+    const r = sel?.range;
+    const picked = c => r ? r.ids.includes(id) && Math.min(c[1], r.to) - Math.max(c[0], r.from) > EDGE
+      : !!sel?.pieces.some(p => p.id === id && same(c, p.clip));
     const clips = pieces(id);
-    if (sel?.range) return sel.range.ids.includes(id) ? cut(clips, sel.range.from, sel.range.to) : { inside: [], outside: clips };
-    const picked = c => !!sel?.pieces.some(p => p.id === id && Math.abs(c[0] - p.start) < EDGE);
     return { inside: clips.filter(picked), outside: clips.filter(c => !picked(c)) };
   }
   const chosenRows = () => sel ? state.rows.map(r => ({ id: r.id, ...taken(r.id) })).filter(r => r.inside.length) : [];
@@ -336,34 +322,41 @@ function vocalRows(app) {
   const letGo = () => { if (sel) { sel = null; refresh(); } };
   function selectPiece(id, at) {
     const i = pieceAt(id, at);
-    sel = i < 0 ? null : { pieces: [{ id, start: pieces(id)[i][0] }] };
+    sel = i < 0 ? null : { pieces: [{ id, clip: pieces(id)[i] }] };
     refresh();
   }
-  // first, last: places in the list of shown rows. a, b: song positions, in either order
+  // first, last: places in the list of shown rows, which may lie below the last row. a, b: song positions, in either order
   function selectRange(first, last, a, b) {
-    const within = n => Math.min(shown.length - 1, Math.max(0, n)), low = within(Math.min(first, last)), high = within(Math.max(first, last));
+    const low = Math.max(0, Math.min(first, last)), high = Math.max(first, last);
     sel = { range: { from: Math.min(a, b), to: Math.max(a, b), ids: shown.slice(low, high + 1).map(r => r.id) } };
     app.redraw();
+  }
+  // the rectangle is let go: the pieces it touched stay selected, whole
+  function done() {
+    const found = chosenRows().flatMap(g => g.inside.map(clip => ({ id: g.id, clip })));
+    sel = found.length ? { pieces: found } : null;
+    refresh();
   }
   // the handle to drag the selection by, or to drag a copy of it. null when no audio is selected
   function grab(copy) {
     const groups = chosenRows().map(g => ({ id: g.id, before: find(g.id).clips || null, parts: g.inside, others: copy ? pieces(g.id) : g.outside }));
     if (!groups.length) return null;
-    const held = sel;
+    const held = sel, earliest = Math.min(...groups.flatMap(g => g.parts.map(c => c[0])));
     let by = 0;
     const back = () => { dragged = null; sel = held; refresh(); };
     return {
-      // wanted: seconds from where the selection was taken hold of
+      // wanted: seconds from where the selection was taken hold of. Nothing goes before the start of the song
       drag(wanted) {
-        by = room(groups, wanted);
+        by = Math.max(wanted, -earliest);
         const next = groups.map(g => ({ ...g, placed: g.parts.map(c => later(c, by)) }));
         dragged = new Map(next.map(g => [g.id, [...g.others, ...g.placed].sort((x, y) => x[0] - y[0])]));
-        sel = { pieces: next.flatMap(g => g.placed.map(c => ({ id: g.id, start: c[0] }))) };
+        sel = { pieces: next.flatMap(g => g.placed.map(clip => ({ id: g.id, clip }))) };
         app.redraw();
       },
       drop() {
         const next = dragged;
-        if (!next || (!copy && Math.abs(by) < .001) || !allowed()) return back();
+        // a copy left exactly where it was taken from would not be seen
+        if (!next || Math.abs(by) < .001 || !allowed()) return back();
         dragged = null;
         remember(groups.map(g => ({ id: g.id, before: g.before, clips: next.get(g.id) })));
         const far = Math.abs(by).toFixed(2).replace('.', ',') + ' mp-cel ' + (by > 0 ? 'későbbre' : 'korábbra');
@@ -403,7 +396,7 @@ function vocalRows(app) {
   async function bake(id) {
     const take = entry(id), kept = moved(id) && regions(id);
     if (!take || !kept?.length) return;
-    const drawn = await store.bake(take, kept, kept.map(([a, b]) => [a, b]));
+    const drawn = await store.bake(take, kept, united(kept));
     const p = preview(id);
     p.data = new Uint8Array(0);
     write(p, drawn.first, drawn.v);
@@ -509,7 +502,7 @@ function vocalRows(app) {
   return {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
-    range: () => sel?.range, done: () => refresh(), zoomRows, rowHeight: () => height,
+    range: () => sel?.range, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,
@@ -541,6 +534,6 @@ function vocalRows(app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard, edited, cut, later, room, withStretch, within };
+if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard, edited, united, later, withStretch, within };
 else window.vocalRows = vocalRows;
 }

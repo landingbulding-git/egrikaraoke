@@ -292,7 +292,7 @@ body:not(.is-producer) .in-session-only{display:none}
   </div>
   <div id="area">
     <div id="side"><div class="side-beat"><div>Alap<button class="pill" id="addRow">+ Sáv</button></div><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
-    <div id="tl" title="Idősáv: kattints az ugráshoz, görgess a nagyításhoz · Sávok: húzással jelölj ki, a kijelöltet húzd odébb, Alt + húzás: másolat · ⌘/Ctrl + görgő: sávmagasság"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
+    <div id="tl" title="Idősáv: kattints az ugráshoz, görgess a nagyításhoz · Sávok: téglalapot húzva jelölj ki darabokat, a kijelöltet húzd bárhova, Alt + húzás: másolat · ⌘/Ctrl + görgő: sávmagasság"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -413,8 +413,8 @@ $('area').addEventListener('wheel',e=>{const r=tl.getBoundingClientRect(),y=e.cl
   else if(y>BEAT)rowList.scrollTop+=e.deltaY;
   else tl.scrollLeft+=e.deltaY},{passive:false});
 /* The playhead moves only by the time bar: press or drag there, and the other computer follows once you let go.
-   On the rows a click selects a piece and a drag selects a stretch, of one row or several. Dragging what is selected
-   moves it; with Alt a copy is dragged away */
+   On the rows a click selects a piece, and a rectangle dragged from anywhere under the beat, empty space too, selects
+   the pieces it touches. Dragging what is selected moves it; with Alt a copy is dragged away */
 let scrubbing=false;
 const rowAt=y=>Math.floor((y-BEAT+rowList.scrollTop)/rows.rowHeight());
 const rowUnder=y=>y>BEAT&&rows.list()[rowAt(y)];
@@ -424,7 +424,7 @@ function follow(move,end){scrubbing=true;
   const up=ev=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);scrubbing=false;tl.style.cursor='';end(ev.type==='pointercancel')};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)}
 tl.addEventListener('pointermove',e=>{if(scrubbing)return;const y=e.clientY-tl.getBoundingClientRect().top,row=rowUnder(y),t=timeAt(e.clientX);
-  tl.style.cursor=y<=RULER?'pointer':!row||rowsLocked()?'default':e.altKey&&rows.pieceAt(row.id,t)>=0?'copy':rows.holds(row.id,t)?'grab':'text'});
+  tl.style.cursor=y<=RULER?'pointer':y<=BEAT||rowsLocked()?'default':row&&e.altKey&&rows.pieceAt(row.id,t)>=0?'copy':row&&rows.holds(row.id,t)?'grab':'text'});
 tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.clientY-r.top;
   // below clientHeight is the scrollbar
   if(rowsLocked()||e.button||y>tl.clientHeight)return;
@@ -435,12 +435,12 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.cli
     seek(e);
     return follow(seek,()=>again?rec.mix():session?.seek());
   }
-  const row=rowUnder(y);
-  if(!row)return rows.letGo();
-  if(e.ctrlKey||e.metaKey||e.shiftKey)return rows.point(row.id,e);
-  const t=timeAt(e.clientX),first=rowAt(y),left=tl.scrollLeft,copy=e.altKey,inside=rows.holds(row.id,t);
-  if(!inside)rows.point(row.id,e);
-  const carrying=inside||(copy&&rows.pieceAt(row.id,t)>=0);
+  if(y<=BEAT)return rows.letGo();
+  const row=rowUnder(y); // none below the last row
+  if(e.ctrlKey||e.metaKey||e.shiftKey)return row&&rows.point(row.id,e);
+  const t=timeAt(e.clientX),first=rowAt(y),left=tl.scrollLeft,copy=e.altKey,inside=!!row&&rows.holds(row.id,t);
+  if(row&&!inside)rows.point(row.id,e);
+  const carrying=inside||(!!row&&copy&&rows.pieceAt(row.id,t)>=0);
   if(carrying&&!inside)rows.selectPiece(row.id,t);
   let moving=false,held=null;
   follow(ev=>{
@@ -457,7 +457,7 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.cli
     }
     moving=true
   },cancelled=>{
-    if(!moving)return rows.selectPiece(row.id,t);
+    if(!moving)return row?rows.selectPiece(row.id,t):rows.letGo();
     if(!held)return rows.done();
     if(cancelled)return held.cancel();
     held.drop();
