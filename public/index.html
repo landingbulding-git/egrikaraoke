@@ -38,17 +38,17 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 #sStat.warn::before{background:#f0b44c;box-shadow:0 0 0 3px #f0b44c26}
 
 /* karaoke over the artwork */
-#stage{position:relative;flex:1 1 0;min-height:0;border-radius:18px;overflow:hidden;background:#3b5f68}
-#art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%}
-#mon{position:absolute;inset:0;background:linear-gradient(180deg,#0000 30%,#000000b3 100%)}
+#stage{position:relative;flex:1 1 0;min-height:0;border-radius:18px;overflow:hidden;background:#0a1316}
+#art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#mon{position:absolute;inset:0;background:radial-gradient(ellipse 75% 48% at 50% 50%,#000000a6,#0000 100%)}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:90%;padding:12px 18px;border-radius:12px;background:var(--card);backdrop-filter:blur(18px);text-align:center;z-index:1}
-#kara{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:10px;padding:16px 90px 84px;text-align:center;font-weight:600;container-type:size}
-.nocards #kara{padding:10px 20px 16px;gap:4px}
-.k-count{min-height:1.2em;font-size:clamp(11px,1.6cqw,18px);color:var(--sung)}
-.k-line{min-height:1.25em;line-height:1.25;overflow-wrap:anywhere;filter:drop-shadow(0 2px 10px #000a)}
-.k-now{font-size:clamp(20px,min(3.6cqw,13cqh),52px);letter-spacing:-.01em}
-.k-next{font-size:clamp(13px,min(1.9cqw,7cqh),24px);font-weight:500;opacity:.6}
-.k-line span{background:linear-gradient(90deg,var(--sung) var(--p,0%),#ffffff8c var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+#kara{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:64px 80px;text-align:center;font-weight:600;container-type:size}
+.nocards #kara{padding:10px 20px;gap:6px}
+.k-count{min-height:1.2em;font-size:clamp(11px,2cqw,24px);color:var(--sung)}
+.k-line{min-height:1.2em;line-height:1.2;text-wrap:balance;overflow-wrap:anywhere;filter:drop-shadow(0 2px 3px #000c) drop-shadow(0 0 18px #000c)}
+.k-now{font-size:clamp(26px,min(7cqw,21cqh),104px);letter-spacing:-.015em}
+.k-next{font-size:clamp(17px,min(3.4cqw,11cqh),50px);font-weight:500;opacity:.75}
+.k-line span{background:linear-gradient(90deg,#ffb06a var(--p,0%),#fff var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
 #mini{display:none;align-items:center;justify-content:center;gap:18px;height:44px;flex-shrink:0;padding:0 16px;border-radius:12px;background:linear-gradient(90deg,#1d3237,#2b2320);white-space:nowrap;overflow:hidden}
 #mini .k-count{min-height:0}#mini .k-line{filter:none;overflow:hidden;text-overflow:ellipsis}
 #mini .k-now{font-size:17px;font-weight:500}#mini .k-next{font-size:13px;opacity:.5}
@@ -132,10 +132,14 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 
 /* the singer's screen, and what belongs to one side only */
 .is-singer :is(.producer-side,.tabs,#views,#grip,#panel,.rail,#keys,#mini){display:none!important}
-.is-singer #stage{display:block}.is-singer #cards{display:grid!important}
-.is-singer #kara{justify-content:center;padding:16px 20px 230px}
-.is-singer #cards{grid-template-columns:repeat(2,minmax(0,360px));justify-content:center}
-.is-singer #cardLyrics{display:none}
+.is-singer #stage{display:block}
+.is-singer #kara{padding:100px 20px;gap:14px}
+.is-singer :is(#cardRow,#cardLyrics){display:none}
+/* the singer's microphone controls are one low strip, so the words keep the middle */
+.is-singer #cards{display:grid!important;grid-template-columns:minmax(0,780px);justify-content:center}
+.is-singer #cardRec h3{display:none}.is-singer #cardRec .body{display:block;padding:12px 14px}
+.is-singer .r-body{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px}
+.is-singer .r-body select{width:auto;flex:1 1 200px}.is-singer .r-meter{flex:1 1 110px}
 .is-producer .singer-side{display:none!important}
 body:not(.is-producer) .in-session-only{display:none}
 
@@ -143,7 +147,7 @@ body:not(.is-producer) .in-session-only{display:none}
 #sGate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#33565e,#0b1215 55%,#000);text-align:center}
 #sGate div{display:grid;gap:16px;justify-items:center;width:min(360px,90vw);padding:30px 24px;border-radius:18px;border:1px solid var(--line);background:var(--card);backdrop-filter:blur(18px);font-size:15px}
 #sGate button{min-width:150px;min-height:40px;border-radius:10px;background:var(--sung);color:#2a1204;font-weight:600}
-@media(max-width:820px){body{padding:0 8px 8px}#cards{grid-template-columns:minmax(0,1fr);grid-template-rows:none;align-content:end;overflow:auto}.rail,#keys,#views{display:none}#kara{padding:12px 12px 150px}#bar{grid-template-columns:minmax(0,1fr);height:auto;justify-items:center;padding:6px 0}.actions{justify-self:center}}
+@media(max-width:820px){body{padding:0 8px 8px}#cards{grid-template-columns:minmax(0,1fr);grid-template-rows:none;align-content:end;overflow:auto}.rail,#keys,#views{display:none}#kara{padding:60px 12px}#bar{grid-template-columns:minmax(0,1fr);height:auto;justify-items:center;padding:6px 0}.actions{justify-self:center}}
 @media(prefers-reduced-motion:reduce){#toast,.card h3 .fold{transition:none}.r-rec.on i{animation:none}}
 </style>
 </head>
