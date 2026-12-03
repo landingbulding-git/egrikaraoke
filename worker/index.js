@@ -69,6 +69,7 @@ export default {
       if ((await hash(String(given))) !== token) return page('Hibás jelszó', 401);
       return redirect('/', setCookie(url, 'auth', token));
     }
+    if (path === '/logout') return redirect('/', setCookie(url, 'auth', '').replace(/Max-Age=\d+/, 'Max-Age=0'));
 
     const [singerId, singerKey = ''] = cookie(request, 'singer').split('.');
     const m = path.match(/^\/api\/sessions\/([0-9a-f]{16})(\/.*)?$/);
@@ -76,6 +77,18 @@ export default {
       const [, id, rest = ''] = m;
       if (!producer && singerId !== id) return fail(401, 'Nem vagy bejelentkezve ebbe a munkamenetbe');
       return forward(env, id, rest || '/', request, producer, singerId === id ? singerKey : '');
+    }
+    // the producer's sessions: each one has its files under its own id, so storage itself is the list
+    if (path === '/api/sessions' && request.method === 'GET') {
+      if (!producer) return fail(401, 'A munkameneteket csak a producer láthatja');
+      const ids = [];
+      let cursor;
+      do {
+        const listed = await env.FILES.list({ delimiter: '/', cursor });
+        ids.push(...listed.delimitedPrefixes.map((p) => p.slice(0, -1)).filter((p) => /^[0-9a-f]{16}$/.test(p)));
+        cursor = listed.truncated ? listed.cursor : undefined;
+      } while (cursor);
+      return Response.json({ ids }, { headers: { 'cache-control': 'no-store' } });
     }
     if (path === '/api/sessions' && request.method === 'POST') {
       if (!producer) return fail(401, 'Munkamenetet csak a producer hozhat létre');
@@ -101,7 +114,7 @@ export class Session extends DurableObject {
     const id = h.get('x-session'), producer = h.get('x-producer') === '1', key = h.get('x-key');
     let meta = await this.meta();
     if (path === '/create') {
-      await store.put('meta', { keyHash: await hash(key), key, name: '', beat: null, rows: [], selected: null, takes: [] });
+      await store.put('meta', { keyHash: await hash(key), key, name: '', beat: null, rows: [], selected: null, takes: [], created: Date.now() });
       return new Response('ok');
     }
     if (!meta) return fail(404, 'Ez a munkamenet nem létezik');
@@ -110,7 +123,17 @@ export class Session extends DurableObject {
     const save = () => store.put('meta', meta);
     const tooBig = () => !(Number(h.get('content-length')) > 0 && Number(h.get('content-length')) <= MAXFILE);
     const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes });
-    const info = () => ({ name: meta.name, beat: meta.beat, ...rows(), producer, key: producer ? meta.key : undefined });
+    const info = () => ({ name: meta.name, beat: meta.beat, duration: meta.duration, ...rows(), producer, key: producer ? meta.key : undefined });
+    const stored = async () => {
+      const objects = [];
+      let cursor;
+      do {
+        const listed = await files.list({ prefix, cursor });
+        objects.push(...listed.objects);
+        cursor = listed.truncated ? listed.cursor : undefined;
+      } while (cursor);
+      return objects;
+    };
     // saves, and tells both browsers how the rows look now
     const changed = async () => { await save(); this.send({ type: 'rows', ...rows() }); };
     const file = async (name, type) => {
@@ -125,15 +148,41 @@ export class Session extends DurableObject {
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server, [producer ? 'producer' : 'singer']);
       this.peers();
+      if (producer) { meta.opened = Date.now(); await save(); }
       return new Response(null, { status: 101, webSocket: client });
     }
     if (path === '/' && method === 'GET') return Response.json({ ...info(), lyrics: (await store.get('lyrics')) || null });
     if (path === '/' && method === 'DELETE') {
       if (!producer) return fail(403, 'Munkamenetet csak a producer törölhet');
-      const names = [prefix + 'beat', ...meta.takes.flatMap((t) => [prefix + 'take-' + t.id, prefix + 'peaks-' + t.id])];
+      // everything under the session's id, so nothing is left to show up in the list again
+      const names = (await stored()).map((o) => o.key);
       while (names.length) await files.delete(names.splice(0, 1000));
       this.ctx.getWebSockets().forEach((ws) => ws.close(4000, 'Session deleted'));
       await store.deleteAll();
+      return new Response('ok');
+    }
+    // what the dashboard shows of a session. Sessions from before dates were noted take them from their files
+    if (path === '/summary' && method === 'GET') {
+      if (!producer) return fail(403, 'A munkameneteket csak a producer láthatja');
+      const objects = await stored(), times = objects.map((o) => o.uploaded.getTime());
+      const created = meta.created || (times.length ? Math.min(...times) : 0);
+      return Response.json({
+        name: meta.name, file: meta.beat?.name || '', rows: meta.rows.length, recorded: meta.takes.length, duration: meta.duration || 0,
+        size: objects.reduce((sum, o) => sum + o.size, 0), created, opened: meta.opened || Math.max(created, ...times),
+        singer: this.ctx.getWebSockets('singer').length > 0, key: meta.key,
+      }, { headers: { 'cache-control': 'no-store' } });
+    }
+    if ((path === '/name' || path === '/duration') && method === 'PUT') {
+      if (!producer) return fail(403, 'A munkamenetet csak a producer módosíthatja');
+      const body = await request.json().catch(() => null);
+      meta = await this.meta();
+      if (path === '/duration') meta.duration = Math.max(0, +body?.duration || 0);
+      else {
+        const name = String(body?.name || '').trim().slice(0, 200);
+        if (!name) return fail(400, 'A munkamenetnek nevet kell adni');
+        meta.name = name;
+      }
+      await save();
       return new Response('ok');
     }
     if (path === '/lyrics' && method === 'PUT') {

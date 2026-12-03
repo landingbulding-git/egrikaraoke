@@ -295,6 +295,7 @@ function sharedSession(app) {
     if (s.beat) {
       const blob = await (await api('/beat')).blob(), old = app.file();
       if (!old || old.name !== s.beat.name || old.size !== blob.size) await app.loadAudio(new File([blob], s.beat.name, { type: s.beat.type }));
+      if (s.producer && !s.duration) sendDuration();
     }
   }
   function reloadWhenIdle() {
@@ -311,7 +312,10 @@ function sharedSession(app) {
     await api('/beat', { method: 'PUT', headers: { 'content-type': file.type || 'audio/mpeg', 'x-name': encodeURIComponent(file.name) }, body: file });
     // the lyrics go last: they tell the singer's page to fetch both
     await api('/lyrics', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: app.name(), data }) });
+    await sendDuration();
   }
+  // how long the song is, for the dashboard. Nothing depends on it arriving
+  const sendDuration = () => app.duration() ? edit('/duration', 'PUT', { duration: app.duration() }).catch(() => {}) : undefined;
 
   const link = () => `${location.origin}/join?s=${id}&k=${key}`;
   const copy = () => navigator.clipboard.writeText(link()).then(() => toast('Meghívólink másolva'), () => prompt('Másold ki ezt a linket az énekesnek:', link()));
@@ -379,6 +383,8 @@ function sharedSession(app) {
   return {
     singer: () => !!id && joined && !producer,
     id: () => id,
+    // makes a session of the song that is loaded, and enters it
+    create: () => actions.new(),
     // each of these returns true when the session has taken care of the action
     playPause() {
       if (joined && !producer && rec.holding() && !rec.mixing()) { toast('A felvételt a producer irányítja'); return true; }

@@ -20,6 +20,8 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 
 /* top bar */
 #top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;height:60px;flex-shrink:0}
+.d-home{display:flex;align-items:center;gap:10px}
+#toDash{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:9px;color:inherit;background:#ffffff0f}#toDash:hover{background:#ffffff1f}
 #songName{font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tabs{display:flex;background:var(--seg);border-radius:8px;padding:2px}
 .tabs>button,.menu summary,.seg button{display:block;list-style:none;cursor:pointer;padding:5px 16px;border-radius:6px;font-size:12px;color:#c9cacd;white-space:nowrap;user-select:none}
@@ -147,13 +149,54 @@ body:not(.is-producer) .in-session-only{display:none}
 #sGate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#33565e,#0b1215 55%,#000);text-align:center}
 #sGate div{display:grid;gap:16px;justify-items:center;width:min(360px,90vw);padding:30px 24px;border-radius:18px;border:1px solid var(--line);background:var(--card);backdrop-filter:blur(18px);font-size:15px}
 #sGate button{min-width:150px;min-height:40px;border-radius:10px;background:var(--sung);color:#2a1204;font-weight:600}
+/* the producer's dashboard, over the studio */
+#dash{position:fixed;inset:0;z-index:45;overflow:auto;background:#000;padding:0 28px 40px}
+.d-wrap{max-width:1240px;margin:0 auto}
+.d-top{display:flex;align-items:center;gap:12px;min-height:68px;flex-wrap:wrap}
+.d-logo{display:flex;align-items:center;gap:10px;margin-right:auto;font-size:16px;font-weight:600}.d-logo i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#ffc79c,#8f3d1d)}
+.d-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border-radius:10px;background:#ffffff12;color:inherit;font-size:12.5px;font-weight:500;white-space:nowrap;text-decoration:none}
+.d-btn:hover:enabled,a.d-btn:hover{background:#ffffff1f}.d-btn.d-main{background:var(--sung);color:#2a1204}.d-btn.d-main:hover:enabled{background:#ffd5b3}.d-btn.d-red{background:var(--red);color:#190302}.d-btn.d-red:hover:enabled{background:#ff6a61}
+.d-hero{position:relative;min-height:290px;border-radius:20px;overflow:hidden;margin-bottom:34px;display:flex}
+.d-hero canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.d-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#000c 0,#0007 45%,#0000 75%)}
+.d-text{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:28px 30px}
+.d-kicker{font-size:12px;color:var(--sung);font-weight:500}.d-text h2{font-size:44px;font-weight:600;letter-spacing:-.015em;line-height:1.08;overflow-wrap:anywhere}
+.d-meta,.d-actions{display:flex;flex-wrap:wrap;gap:8px 18px;color:#c9cacd;font-size:12.5px}.d-actions{gap:8px;color:var(--ink)}
+.d-live{display:inline-flex;align-items:center;gap:8px}.d-live::before{content:"";width:7px;height:7px;border-radius:50%;background:#58d6a6;box-shadow:0 0 0 3px #58d6a626}
+.d-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 16px}.d-bar h3{font-size:18px;font-weight:600;margin-right:auto}.d-bar h3 span{color:var(--dim);font-weight:400;margin-left:8px}
+.d-bar input{width:280px;max-width:100%;height:36px;padding:0 14px;border:0;border-radius:10px;background:#17181a;color:var(--ink);font:inherit}
+.d-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:16px}
+.d-card{position:relative;border-radius:16px;background:#111214;border:1px solid var(--line);transition:border-color .15s,transform .15s}
+.d-card:hover{border-color:#ffffff30;transform:translateY(-2px)}
+.d-art{position:relative;height:140px;border-radius:15px 15px 0 0;overflow:hidden}.d-art canvas{width:100%;height:100%;object-fit:cover;display:block}
+.d-badge{position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:20px;background:#000b;font-size:11px}
+.d-more{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:9px;background:#000a;font-size:18px;line-height:1}.d-more:hover{background:#000}
+.d-open{position:absolute;right:12px;top:120px;z-index:1;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--sung);color:#2a1204;box-shadow:0 6px 18px #0009;text-decoration:none}
+.d-info{display:grid;gap:6px;padding:14px 14px 12px}.d-info h4{font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:44px}
+.d-info p{color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.35em}
+.d-stats{display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--line);font:400 11.5px "DM Mono",monospace;color:#b4b5ba;white-space:nowrap}
+.d-new{display:grid;place-items:center;align-content:center;gap:12px;min-height:262px;border:1px dashed #ffffff2b;border-radius:16px;color:var(--mut)}.d-new:hover{border-color:var(--sung);color:var(--ink)}
+.d-new i{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#ffffff10;font:400 24px/1 "Inter Tight",sans-serif}
+.d-menu{position:absolute;right:8px;top:46px;z-index:3;display:grid;width:220px;padding:6px;border-radius:12px;background:#1b1c1f;border:1px solid var(--line);box-shadow:0 18px 40px #000c}
+.d-menu button{padding:10px;border-radius:8px;text-align:left}.d-menu button:hover{background:#ffffff12}.d-menu .d-warn{color:#ff8078;border-top:1px solid var(--line)}
+.d-note{margin-top:30px;color:var(--mut);font-size:12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}.d-track{width:220px;height:5px;border-radius:3px;background:#1d1e21;overflow:hidden}.d-track i{display:block;height:100%;background:var(--teal)}
+.d-veil{position:fixed;inset:0;z-index:46;display:grid;place-items:center;overflow:auto;background:#000c;backdrop-filter:blur(6px)}
+.d-box{display:grid;gap:16px;width:520px;max-width:92vw;padding:24px;border-radius:20px;background:#151619;border:1px solid var(--line);box-shadow:0 30px 80px #000}
+.d-box h3{font-size:19px;font-weight:600;overflow-wrap:anywhere}.d-box p{color:var(--mut)}.d-box .d-error{color:#ff8078}
+.d-files{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.d-file{display:grid;justify-items:center;gap:8px;padding:22px 12px;border-radius:14px;border:1px dashed #ffffff33;text-align:center;cursor:pointer}.d-file small{color:var(--mut);overflow-wrap:anywhere}.d-file input{position:absolute;opacity:0;width:1px;height:1px}
+.d-file:focus-within{outline:2px solid var(--copper)}.d-file.ok{border:1px solid #58d6a680;background:#58d6a60f}.d-file.ok small{color:#58d6a6}
+.d-field{display:grid;gap:6px;color:var(--mut);font-size:12px}.d-field input{height:40px;padding:0 12px;border-radius:10px;background:#0008;border:1px solid var(--line);color:var(--ink);font:13.5px "Inter Tight",sans-serif}
+.d-end{display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:700px){#dash{padding:0 12px 30px}.d-text h2{font-size:30px}.d-files{grid-template-columns:1fr}}
+
 @media(max-width:820px){body{padding:0 8px 8px}#cards{grid-template-columns:minmax(0,1fr);grid-template-rows:none;align-content:end;overflow:auto}.rail,#keys,#views{display:none}#kara{padding:60px 12px}#bar{grid-template-columns:minmax(0,1fr);height:auto;justify-items:center;padding:6px 0}.actions{justify-self:center}}
 @media(prefers-reduced-motion:reduce){#toast,.card h3 .fold{transition:none}.r-rec.on i{animation:none}}
 </style>
 </head>
 <body>
 <header id="top">
-  <h1 id="songName">EgriKaraoke</h1>
+  <div class="d-home"><a id="toDash" class="producer-side" href="/" title="Vissza a munkamenetekhez"><svg viewBox="0 0 24 24"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/></svg></a><h1 id="songName">EgriKaraoke</h1></div>
   <nav class="tabs">
     <details class="menu" id="sMenu"><summary>Beállítás</summary><div class="drop">
       <label class="item" id="lbT">Dalszöveg feltöltése (időzített SRT / JSON)<input id="fT" type="file" accept=".srt,.json"></label>
@@ -260,6 +303,7 @@ body:not(.is-producer) .in-session-only{display:none}
 <script src="download.js"></script>
 <script src="rows.js"></script>
 <script src="session.js"></script>
+<script src="dashboard.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -287,6 +331,7 @@ const toJson=()=>({version:4,artist:D.artist,title:D.title,fps:30,lines:[...D.li
 const toSrt=()=>{const f=t=>{const ms=Math.round(t*1000);return[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(x=>String(x).padStart(2,'0')).join(':')+','+String(ms%1000).padStart(3,'0')};
   return toJson().lines.map((l,i)=>`${i+1}\n${f(l.start)} --> ${f(l.end)}\n${l.words.map(w=>w.text).join(' ')}\n`).join('\n')};
 const LYRICS=/\.(srt|json)$/i;
+const dashing=()=>document.body.classList.contains('dash');
 function useLyrics(data,title){D=data;name=title;$('lbT').classList.add('ok');ready();build();session?.songChanged()}
 async function loadText(f){if(!LYRICS.test(f.name))return toast('A dalszöveg időzített SRT- vagy JSON-fájl legyen');
   let data;
@@ -295,14 +340,14 @@ async function loadText(f){if(!LYRICS.test(f.name))return toast('A dalszöveg id
     else data={artist:'',title:'',...fromSrt(parseSrt(txt))}}
   catch(e){return toast('A fájlt nem sikerült beolvasni')}
   if(!data.words.length)return toast('Nincs dalszöveg a fájlban');
-  useLyrics(data,f.name.replace(/(\.words|\.synced)?\.[^.]+$/i,''))}
+  useLyrics(data,f.name.replace(/(\.words|\.synced)?\.[^.]+$/i,''));return true}
 async function loadAudio(f){audioFile=f;au.src=URL.createObjectURL(f);rec.open();if(!session?.id())rows.openLocal();$('lbA').classList.add('ok');ready();session?.songChanged();
   try{const ac=new AudioContext();const buf=await ac.decodeAudioData(await f.arrayBuffer());dur=buf.duration;const ch=buf.getChannelData(0),per=Math.floor(buf.sampleRate/200),n=Math.floor(ch.length/per);
     peaks=new Float32Array(n);let mx=0;for(let i=0;i<n;i++){let m=0;for(let j=i*per;j<(i+1)*per;j+=3){const v=Math.abs(ch[j]);if(v>m)m=v}peaks[i]=m;if(m>mx)mx=m}for(let i=0;i<n;i++)peaks[i]/=mx||1;ac.close();build()}catch(e){toast('A fájl hullámformáját nem sikerült megrajzolni')}}
 const ready=()=>{$('msg').hidden=!!(au.src&&D.words.length);if(!au.src&&D.words.length)$('msg').textContent='Most töltsd be az MP3-at.'};
 $('fT').onchange=e=>e.target.files[0]&&loadText(e.target.files[0]);$('fA').onchange=e=>e.target.files[0]&&loadAudio(e.target.files[0]);
 document.addEventListener('dragover',e=>e.preventDefault());
-document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer())return;for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(f.type.startsWith('audio/')||/\.(mp3|wav)$/i.test(f.name))loadAudio(f);else toast('Ez a fájltípus nem támogatott')}});
+document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer()||dashing())return;for(const f of e.dataTransfer.files){if(LYRICS.test(f.name))loadText(f);else if(f.type.startsWith('audio/')||/\.(mp3|wav)$/i.test(f.name))loadAudio(f);else toast('Ez a fájltípus nem támogatott')}});
 
 /* ---------- waveform ---------- */
 const X=t=>t*pps;
@@ -423,7 +468,7 @@ function jump(t){if(rowsLocked())return toast('Előbb szüneteltesd a felvételt
 $('toStart').onclick=()=>jump(0);$('back5').onclick=()=>jump(now()-5);$('fwd5').onclick=()=>jump(now()+5);
 $('play').onclick=playPause;
 $('rate').onchange=e=>au.playbackRate=+e.target.value;
-addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea,summary'))return;const k=e.key,command=e.ctrlKey||e.metaKey,letter=k.toLowerCase();
+addEventListener('keydown',e=>{if(dashing()||e.target.matches('input,select,textarea,summary'))return;const k=e.key,command=e.ctrlKey||e.metaKey,letter=k.toLowerCase();
   if(!session?.singer()){
     if(command&&letter==='a'){e.preventDefault();return rows.toggleSelectAll()}
     if(command&&letter==='z'){e.preventDefault();return rows.undo()}
@@ -509,7 +554,19 @@ const put=(id,text)=>{const e=$(id);if(e.textContent!==text)e.textContent=text};
   requestAnimationFrame(loop)})();
 build();
 /* ---------- shared session ---------- */
-session=sharedSession({au,rec,rows,toast,setData:useLyrics,loadAudio,data:()=>D,name:()=>name,file:()=>audioFile,download});
+session=sharedSession({au,rec,rows,toast,setData:useLyrics,loadAudio,data:()=>D,name:()=>name,file:()=>audioFile,duration:()=>dur,download});
+// signed in without opening a session: the dashboard comes first. /?studio is the studio on its own
+if(!session.id()&&!new URLSearchParams(location.search).has('studio'))dashboard({toast,
+  // both files go into the studio, and a session is made of them
+  async create(lyrics,sound,title){
+    rec.unlock();
+    if(!await loadText(lyrics))throw Error('A dalszövegfájlt nem sikerült betölteni');
+    dur=0;await loadAudio(sound);
+    if(!dur)throw Error('A hangfájlt nem sikerült betölteni');
+    useLyrics(D,title);
+    await session.create();
+  },
+  studio(){history.replaceState(null,'','/?studio')}});
 }
 </script>
 </body>

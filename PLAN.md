@@ -27,7 +27,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **Left to do:**
 - Deployed on 2026-12-03 to https://egrikaraoke.egrikaraoke.workers.dev. Still to do: a full rehearsal on two computers.
-- There is no list of sessions: the producer needs the `/?s=ID` address to reopen or delete one.
+- The producer's dashboard (`public/dashboard.js`, shown at `/` after sign-in) lists all sessions to reopen, rename or delete, and makes a new one from the lyrics and the sound. `/?studio` is the studio without a session. The list is the id prefixes in the R2 bucket; each card is filled from that session's summary. Older sessions take their dates from their files and get the song length once reopened. Not built: downloading vocals from a card. Server logic checked with stand-in storage in Node and the layout with sample data; not tried in the live app before deploying.
 
 **Removed on 2026-12-03:** "Fit with AI" (lyrics arrive already timed), background image/video upload, TSX video code preview and its comments panel.
 
@@ -79,7 +79,7 @@ A row is a separate vocal track with its own audio. Producers may need 150 or mo
 
 **Editing rows (built, not yet tested):** Split cuts the clip under the playhead; Delete left and Delete right remove everything on that side of the playhead. They act on every selected row (Ctrl/⌘ or Shift + click, or Select all, which follows the search). Clicking a piece of a row selects it (Delete key or "Delete piece" removes it); dragging moves it in time, never over another piece. A moved piece is stored as `[from,to,moved]`. Before recording into a row with moved pieces, its audio is rewritten with them in place (on the producer's computer, then uploaded with `x-clips`), after which earlier edits of that row can't be undone. Edits never cut audio: each row keeps a list of `clips` (kept stretches), applied to drawing, playback and downloads, so Undo works. Recording over a deleted stretch brings it back. Undo history lasts until the page is reloaded.
 
-**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `PUT`/`DELETE .../rows/:rowId` (`{name,after}`); `PUT .../selected` (`{row}`); `PUT .../mix` (`{rows:[{id,mute,solo}]}`); `PUT .../clips` (`{rows:[{id,clips}]}`); `GET`/`PUT .../takes/:rowId` (headers `x-from`, `x-length`, `x-sung`, `x-clips`) and `.../takes/:rowId/peaks`; `GET .../ws`.
+**API in the worker:** `GET`/`POST /api/sessions`; `GET .../summary`; `PUT .../name` (`{name}`) and `.../duration` (`{duration}`); `GET /logout`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `PUT`/`DELETE .../rows/:rowId` (`{name,after}`); `PUT .../selected` (`{row}`); `PUT .../mix` (`{rows:[{id,mute,solo}]}`); `PUT .../clips` (`{rows:[{id,clips}]}`); `GET`/`PUT .../takes/:rowId` (headers `x-from`, `x-length`, `x-sung`, `x-clips`) and `.../takes/:rowId/peaks`; `GET .../ws`.
 
 **Run locally:** copy `.dev.vars.example` to `.dev.vars`, fill it in, then:
 
@@ -167,7 +167,7 @@ A 4-minute take is about 35 MB. Uploads go through the worker, which caps files 
 
 ## Code structure
 
-The app is in `public/`: `index.html` (page, lyric import, waveform), `art.js`, `karaoke.js`, `record.js`, `rows.js` (vocal rows), `download.js` (ZIP and vocals in one) and `session.js`. The server is `worker/index.js`.
+The app is in `public/`: `index.html` (page, lyric import, waveform), `art.js`, `karaoke.js`, `record.js`, `rows.js` (vocal rows), `dashboard.js`, `download.js` (ZIP and vocals in one) and `session.js`. The server is `worker/index.js`.
 
 ## Assumptions to confirm
 
