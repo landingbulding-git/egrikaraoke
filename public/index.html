@@ -110,12 +110,12 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 .tl-head .sep{width:1px;height:18px;margin:0 5px;background:var(--line)}.tl-head #zo{margin-left:auto}
 #area{display:flex;flex:1;min-height:0}
 #side{display:flex;flex-direction:column;width:clamp(190px,18vw,250px);border-right:1px solid var(--line)}
-.side-beat{display:flex;flex-direction:column;justify-content:center;gap:8px;height:96px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
+.side-beat{display:flex;flex-direction:column;justify-content:center;gap:8px;height:112px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
 .side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
 .side-beat .pill{color:var(--ink)}
 #rowSearch{width:100%;min-height:30px;padding:0 10px;font:inherit;color:var(--ink);background:#1a1b1e;border:0;border-radius:8px}
 #rowList{position:relative;flex:1;min-height:0;overflow-y:auto;list-style:none;scrollbar-width:thin}
-#rowList li{display:flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 12px;border-bottom:1px solid #ffffff08;cursor:pointer;user-select:none;font-size:12.5px}
+#rowList li{display:flex;align-items:center;gap:6px;height:var(--row,38px);padding:0 6px 0 12px;border-bottom:1px solid #ffffff08;cursor:pointer;user-select:none;font-size:12.5px}
 #rowList li.none{color:var(--mut);cursor:default}
 #rowList li.marked{background:#e8955c12;box-shadow:inset 2px 0 #e8955c80}#rowList li.on{background:#e8955c22;box-shadow:inset 2px 0 var(--copper)}
 #rowList small{width:20px;color:var(--dim);font:400 11px "DM Mono",monospace}#rowList span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -225,8 +225,8 @@ body:not(.is-producer) .in-session-only{display:none}
     <button id="railKeys" title="Billentyűparancsok"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17 10h.01M8 14h8"/></svg></button>
   </nav>
   <div id="keys" hidden>
-    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Ctrl + görgő</b><span>Nagyítás az egérnél</span>
-    <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölt darab törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
+    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Húzás a sávokon</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
+    <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölés törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
   </div>
   <div id="cards">
     <section class="card" id="cardRow">
@@ -282,7 +282,7 @@ body:not(.is-producer) .in-session-only{display:none}
       <button id="cutLeft" title="Minden törlése a lejátszófejtől balra (Q)"><svg viewBox="0 0 24 24"><path d="M4 5v14M20 12H9M13 8l-4 4 4 4"/></svg>Törlés balra</button>
       <button id="cutSplit" title="Kettévágás a lejátszófejnél (S)"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8H4v8h3M17 8h3v8h-3"/></svg>Kettévágás</button>
       <button id="cutRight" title="Minden törlése a lejátszófejtől jobbra (W)"><svg viewBox="0 0 24 24"><path d="M20 5v14M4 12h11M11 8l4 4-4 4"/></svg>Törlés jobbra</button>
-      <button id="cutPiece" title="Kijelölt darab törlése (Delete)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Darab törlése</button>
+      <button id="cutPiece" title="Kijelölés törlése (Delete)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Kijelölés törlése</button>
       <span class="sep"></span>
       <button id="undo" title="Visszavonás (Ctrl/⌘ + Z)"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-2"/></svg>Visszavonás</button>
       <button id="selectAll" title="Minden sáv kijelölése (Ctrl/⌘ + A)">Mind kijelölése</button>
@@ -292,7 +292,7 @@ body:not(.is-producer) .in-session-only{display:none}
   </div>
   <div id="area">
     <div id="side"><div class="side-beat"><div>Alap<button class="pill" id="addRow">+ Sáv</button></div><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
-    <div id="tl" title="Kattints az ugráshoz · húzz egy darabot az áthelyezéshez · ⌘/Ctrl + görgő a nagyításhoz"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
+    <div id="tl" title="Idősáv: kattints az ugráshoz, görgess a nagyításhoz · Sávok: húzással jelölj ki, a kijelöltet húzd odébb, Alt + húzás: másolat · ⌘/Ctrl + görgő: sávmagasság"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -353,7 +353,7 @@ document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer()||da
 const X=t=>t*pps;
 const total=()=>Math.max(dur,(D.words.length?D.words.at(-1).e:0)+5,30);
 function build(){inner.style.width=X(total())+'px';drawWave()}
-const BEAT=96; // height of the beat, which stays on top while the rows scroll under it
+const RULER=32,BEAT=112; // the time bar, and under it the beat: both stay on top while the rows scroll
 const VOICE='#c98a62',CHOSEN='#ffb783',MUTED='#6b564a';
 // the loudest of v between two places in it
 const loudest=(v,a,b)=>{let m=0;for(let i=Math.max(0,Math.floor(a));i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];return m};
@@ -364,26 +364,30 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
   // the list ends where the waveform's scrollbar begins
   rowList.style.marginBottom=tl.offsetHeight-H+'px';
   if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+  c.fillStyle='#1b1c20';c.fillRect(0,0,W,RULER);c.fillStyle='#ffffff1f';c.fillRect(0,RULER-1,W,1);
   c.font='11px "DM Mono",monospace';const t0=sl/pps,t1=(sl+W)/pps,stepS=pps>=80?1:pps>=30?5:10;
-  for(let s=Math.floor(t0/stepS)*stepS;s<t1;s+=stepS){const x=X(s)-sl;c.fillStyle='#ffffff0d';c.fillRect(x,0,1,H);c.fillStyle='#6a6b72';c.fillText(fmt(s).replace(/\.00$/,''),x+5,12)}
-  if(peaks&&dur){const per=peaks.length/dur;c.fillStyle='#5fa7a5';bars(c,sl,W,0,dur,57,33,(a,b)=>loudest(peaks,a*per,b*per))}
+  for(let s=Math.floor(t0/stepS)*stepS;s<t1;s+=stepS){const x=X(s)-sl;c.fillStyle='#ffffff0d';c.fillRect(x,RULER,1,H);
+    c.fillStyle='#ffffff3d';c.fillRect(x,RULER-11,1,10);for(let k=1;k<5;k++)c.fillRect(X(s+k*stepS/5)-sl,RULER-6,1,5);
+    c.fillStyle='#a2a3a9';c.fillText(fmt(s).replace(/\.00$/,''),x+5,15)}
+  if(peaks&&dur){const per=peaks.length/dur;c.fillStyle='#5fa7a5';bars(c,sl,W,0,dur,(RULER+BEAT)/2,34,(a,b)=>loudest(peaks,a*per,b*per))}
   c.fillStyle='#ffffff14';c.fillRect(0,BEAT-1,W,1);
   if(!rows)return;
   // only the rows in view are drawn: 50 values a second, 0-99
-  const list=rows.list(),top=rowList.scrollTop;c.save();c.beginPath();c.rect(0,BEAT,W,H-BEAT);c.clip();
-  for(let n=Math.floor(top/ROW_HEIGHT);n<list.length;n++){const y=BEAT+n*ROW_HEIGHT-top;if(y>=H)break;
-    const id=list[n].id,on=rows.isSelected(id),mid=y+ROW_HEIGHT/2;
-    if(on){c.fillStyle=id===rows.selected()?'#e8955c17':'#e8955c0c';c.fillRect(0,y,W,ROW_HEIGHT)}
-    c.fillStyle='#ffffff0a';c.fillRect(0,y+ROW_HEIGHT-1,W,1);
-    const kept=rows.regions(id),pieces=rows.pieces(id),v=rows.peaks(id),picked=rows.chosen(id),colour=!rows.audible(id)?MUTED:on?CHOSEN:VOICE;
-    const sing=(a,b,shift)=>{c.fillStyle=colour;bars(c,sl,W,a,b,mid,13,(from,to)=>Math.sqrt(loudest(v,(from-shift)*50,(to-shift)*50)/99))};
-    // without pieces and without edits, the row is being recorded
-    if(!pieces.length){if(!kept)sing(0,v.length/50,0);continue}
-    for(const[a,b,shift=0]of pieces){const x=X(a)-sl,w=X(b)-X(a);if(x>W||x+w<0)continue;
-      const held=picked&&picked[0]===a;
-      c.fillStyle=held?'#ffffff26':on?'#e8955c26':'#ffffff0c';c.beginPath();c.roundRect(x+.5,y+4,Math.max(1,w-1),ROW_HEIGHT-9,Math.min(7,w/2));c.fill();
-      if(held){c.strokeStyle='#fff';c.lineWidth=1;c.stroke()}
-      sing(a,b,shift)}}
+  const list=rows.list(),top=rowList.scrollTop,high=rows.rowHeight(),range=rows.range();c.save();c.beginPath();c.rect(0,BEAT,W,H-BEAT);c.clip();
+  for(let n=Math.floor(top/high);n<list.length;n++){const y=BEAT+n*high-top;if(y>=H)break;
+    const id=list[n].id,on=rows.isSelected(id),mid=y+high/2;
+    if(on){c.fillStyle=id===rows.selected()?'#e8955c17':'#e8955c0c';c.fillRect(0,y,W,high)}
+    c.fillStyle='#ffffff0a';c.fillRect(0,y+high-1,W,1);
+    const pieces=rows.view(id),v=rows.peaks(id),colour=!rows.audible(id)?MUTED:on?CHOSEN:VOICE;
+    const sing=(a,b,shift)=>{c.fillStyle=colour;bars(c,sl,W,a,b,mid,high*.34,(from,to)=>Math.sqrt(loudest(v,(from-shift)*50,(to-shift)*50)/99))};
+    const box=(a,b,fill,edge)=>{const x=X(a)-sl,w=X(b)-X(a);if(x>W||x+w<0)return false;
+      c.fillStyle=fill;c.beginPath();c.roundRect(x+.5,y+4,Math.max(1,w-1),high-9,Math.min(7,w/2));c.fill();
+      if(edge){c.strokeStyle=edge;c.lineWidth=1;c.stroke()}return true};
+    if(range?.ids.includes(id)){c.fillStyle='#ffffff17';c.fillRect(X(range.from)-sl,y,X(range.to)-X(range.from),high)}
+    // no pieces: everything in the preview
+    if(!pieces){sing(0,v.length/50,0);continue}
+    for(const[a,b,shift=0]of pieces)if(box(a,b,on?'#e8955c26':'#ffffff0c'))sing(a,b,shift);
+    for(const[a,b,shift=0]of rows.taken(id).inside)if(box(a,b,'#ffffff26','#fff'))sing(a,b,shift)}
   c.restore()}
 // many changes in a row (scrolling, previews arriving) are drawn once per frame
 let frame=0;
@@ -396,35 +400,72 @@ rowList.addEventListener('scroll',redraw);
 tl.addEventListener('scroll',drawWave);new ResizeObserver(drawWave).observe(tl);
 const zoomTo=(f,anchorX)=>{const ax=anchorX??tl.clientWidth/2,t=(tl.scrollLeft+ax)/pps;pps=Math.min(600,Math.max(15,pps*f));build();tl.scrollLeft=X(t)-ax};
 $('zi').onclick=()=>zoomTo(1.4);$('zo').onclick=()=>zoomTo(1/1.4);
-tl.addEventListener('wheel',e=>{const r=tl.getBoundingClientRect(),vertical=Math.abs(e.deltaY)>Math.abs(e.deltaX);
-  if(e.ctrlKey||e.metaKey){e.preventDefault();zoomTo(e.deltaY<0?1.15:1/1.15,e.clientX-r.left)}
-  // over the rows the wheel scrolls through them; over the beat, or with Shift, along the song
-  else if(vertical&&!e.shiftKey&&e.clientY-r.top>BEAT){e.preventDefault();rowList.scrollTop+=e.deltaY}
-  else if(vertical){e.preventDefault();tl.scrollLeft+=e.deltaY}},{passive:false});
-// press or drag on the waveform to jump; the other computer follows once you let go.
-// A press on a piece of a row selects it: let go to jump there, or drag to move the piece
+// on the time bar the wheel zooms along the song, with Ctrl or ⌘ anywhere in the editor it changes the rows' height
+$('area').addEventListener('wheel',e=>{const r=tl.getBoundingClientRect(),y=e.clientY-r.top,vertical=Math.abs(e.deltaY)>Math.abs(e.deltaX);
+  if(e.ctrlKey||e.metaKey){e.preventDefault();const under=Math.max(0,y-BEAT),at=(under+rowList.scrollTop)/rows.rowHeight();
+    rows.zoomRows(e.deltaY<0?1.15:1/1.15);rowList.scrollTop=at*rows.rowHeight()-under;return}
+  // the list of rows scrolls by itself
+  if(!tl.contains(e.target)||!vertical)return;
+  e.preventDefault();
+  if(e.shiftKey)tl.scrollLeft+=e.deltaY;
+  else if(y<=RULER)zoomTo(e.deltaY<0?1.15:1/1.15,e.clientX-r.left);
+  // over the rows the wheel scrolls through them, over the beat along the song
+  else if(y>BEAT)rowList.scrollTop+=e.deltaY;
+  else tl.scrollLeft+=e.deltaY},{passive:false});
+/* The playhead moves only by the time bar: press or drag there, and the other computer follows once you let go.
+   On the rows a click selects a piece and a drag selects a stretch, of one row or several. Dragging what is selected
+   moves it; with Alt a copy is dragged away */
 let scrubbing=false;
-const rowUnder=y=>y>BEAT&&rows.list()[Math.floor((y-BEAT+rowList.scrollTop)/ROW_HEIGHT)];
-tl.addEventListener('pointermove',e=>{if(scrubbing)return;const r=tl.getBoundingClientRect(),row=rowUnder(e.clientY-r.top);
-  tl.style.cursor=row&&!rowsLocked()&&rows.pieceAt(row.id,(e.clientX-r.left+tl.scrollLeft)/pps)>=0?'grab':''});
-tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
+const rowAt=y=>Math.floor((y-BEAT+rowList.scrollTop)/rows.rowHeight());
+const rowUnder=y=>y>BEAT&&rows.list()[rowAt(y)];
+const timeAt=x=>Math.max(0,(x-tl.getBoundingClientRect().left+tl.scrollLeft)/pps);
+// the pointer is followed until it is let go
+function follow(move,end){scrubbing=true;
+  const up=ev=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);scrubbing=false;tl.style.cursor='';end(ev.type==='pointercancel')};
+  addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)}
+tl.addEventListener('pointermove',e=>{if(scrubbing)return;const y=e.clientY-tl.getBoundingClientRect().top,row=rowUnder(y),t=timeAt(e.clientX);
+  tl.style.cursor=y<=RULER?'pointer':!row||rowsLocked()?'default':e.altKey&&rows.pieceAt(row.id,t)>=0?'copy':rows.holds(row.id,t)?'grab':'text'});
+tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.clientY-r.top;
   // below clientHeight is the scrollbar
-  const y=e.clientY-r.top;
   if(rowsLocked()||e.button||y>tl.clientHeight)return;
-  const row=rowUnder(y);if(row)rows.point(row.id,e);
-  // selecting more rows leaves the playhead where it is
-  if(row&&(e.ctrlKey||e.metaKey||e.shiftKey))return;
-  // vocals that were playing carry on from the new place
-  const mixing=rec.mixing(),again=mixing&&!session?.singer();if(mixing)rec.stop();
-  const place=ev=>Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps),seek=ev=>{au.currentTime=place(ev)};
-  const held=row?rows.grab(row.id,place(e)):null;if(!row)rows.letGo();
-  const left=tl.scrollLeft;let moving=false;
-  const move=ev=>{if(!held)return seek(ev);const by=ev.clientX-e.clientX+tl.scrollLeft-left;if(!moving&&Math.abs(by)<4)return;moving=scrubbing=true;tl.style.cursor='grabbing';held.drag(by/pps)};
-  if(!held){scrubbing=true;seek(e)}
-  const up=ev=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);scrubbing=false;tl.style.cursor='';
-    if(moving)ev.type==='pointercancel'?held.cancel():held.drop();else{if(held)seek(e);if(!again)session?.seek()}
-    if(again)rec.mix()};
-  addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
+  if(y<=RULER){
+    // vocals that were playing carry on from the new place
+    const mixing=rec.mixing(),again=mixing&&!session?.singer();if(mixing)rec.stop();
+    const seek=ev=>{au.currentTime=timeAt(ev.clientX)};
+    seek(e);
+    return follow(seek,()=>again?rec.mix():session?.seek());
+  }
+  const row=rowUnder(y);
+  if(!row)return rows.letGo();
+  if(e.ctrlKey||e.metaKey||e.shiftKey)return rows.point(row.id,e);
+  const t=timeAt(e.clientX),first=rowAt(y),left=tl.scrollLeft,copy=e.altKey,inside=rows.holds(row.id,t);
+  if(!inside)rows.point(row.id,e);
+  const carrying=inside||(copy&&rows.pieceAt(row.id,t)>=0);
+  if(carrying&&!inside)rows.selectPiece(row.id,t);
+  let moving=false,held=null;
+  follow(ev=>{
+    const dx=ev.clientX-e.clientX+tl.scrollLeft-left;
+    if(!moving&&Math.hypot(dx,ev.clientY-e.clientY)<4)return;
+    if(carrying){
+      if(!moving)held=rows.grab(copy);
+      if(held){tl.style.cursor=copy?'copy':'grabbing';held.drag(dx/pps)}
+    }else{
+      // dragging past an edge scrolls on
+      if(ev.clientX>r.right-24)tl.scrollLeft+=24;else if(ev.clientX<r.left+24)tl.scrollLeft-=24;
+      if(ev.clientY>r.bottom-16)rowList.scrollTop+=12;else if(ev.clientY<r.top+BEAT)rowList.scrollTop-=12;
+      rows.selectRange(first,rowAt(Math.max(BEAT,ev.clientY-r.top)),t,timeAt(ev.clientX))
+    }
+    moving=true
+  },cancelled=>{
+    if(!moving)return rows.selectPiece(row.id,t);
+    if(!held)return rows.done();
+    if(cancelled)return held.cancel();
+    held.drop();
+    // vocals that are playing start again, with the audio in its new place
+    if(rec.mixing()&&!session?.singer()){rec.stop();rec.mix()}
+  })});
+// letting go of Alt after a copy must not open the browser's menu
+addEventListener('keyup',e=>{if(e.key==='Alt')e.preventDefault()});
 
 /* ---------- karaoke ---------- */
 const drawKara=karaokeView($('kara')),drawMini=karaokeView($('mini'));
