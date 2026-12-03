@@ -14,7 +14,7 @@ const matching = (rows, query) => { const wanted = plain(query.trim()); return w
 // with any row soloed only the soloed ones are heard, otherwise all that aren't muted
 const heard = rows => { const solo = rows.some(r => r.solo); return r => !!(solo ? r.solo : !r.mute); };
 
-// app: { list, search (input), muteAll (button), card, rec, toast, locked(), session() the session id or null, redraw() }
+// app: { list, search (input), muteAll (button), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
   const { list, search, muteAll, card, rec, toast } = app;
   let state = { rows: [], selected: null, takes: [] }, store = null, live = null;
@@ -179,10 +179,10 @@ function vocalRows(app) {
     if (r) mix([{ id, mute: !!r.mute, solo: !!r.solo, [field]: !r[field] }]);
   }
   const toggleAll = () => { const mute = !allMuted(); mix(state.rows.map(r => ({ id: r.id, mute, solo: false }))); };
-  // every recording, and whether it is to be heard
+  // every recording, with its file name and whether it is to be heard
   function tracks() {
     const audible = heard(state.rows);
-    return state.rows.filter(r => entry(r.id)).map(r => ({ ...entry(r.id), audible: audible(r) }));
+    return state.rows.map((r, i) => entry(r.id) && { ...entry(r.id), file: rowFile(i + 1, r.name), audible: audible(r) }).filter(Boolean);
   }
 
   /* ---------- search ---------- */
@@ -221,7 +221,8 @@ function vocalRows(app) {
     if (!b || !row || !store) return;
     b.blur();
     const number = state.rows.indexOf(row) + 1;
-    run(() => b.dataset.card === 'play' ? store.play(row.id) : store.download(row.id, rowFile(number, row.name)));
+    run(async () => b.dataset.card === 'play' ? store.play(row.id)
+      : app.download(rowFile(number, row.name), await rec.rowData(entry(row.id)), 'audio/wav'));
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
@@ -232,7 +233,6 @@ function vocalRows(app) {
     remove: id => { remember(key); return rec.forget(id); },
     peaks: async take => ({ first: take.first, v: take.peaks }),
     play: id => rec.listen(id),
-    download: (id, name) => rec.exportRow(id, name),
   });
   async function openLocal() {
     const song = rec.song(), key = 'karaoke-rows:' + song;

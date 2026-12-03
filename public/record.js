@@ -54,17 +54,18 @@ function alignTake(raw, rate, from, delayMs) {
   return out;
 }
 
-// 24-bit mono WAV
+// 24-bit WAV. samples: one channel, or a list of channels
 function encodeWav(samples, rate) {
-  const buf = new ArrayBuffer(44 + samples.length * 3), v = new DataView(buf);
+  const channels = Array.isArray(samples) ? samples : [samples], frames = channels[0].length, block = 3 * channels.length;
+  const buf = new ArrayBuffer(44 + frames * block), v = new DataView(buf);
   const str = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 3, true); str(8, 'WAVEfmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 3, true); v.setUint16(32, 3, true); v.setUint16(34, 24, true);
-  str(36, 'data'); v.setUint32(40, samples.length * 3, true);
-  for (let i = 0, at = 44; i < samples.length; i++, at += 3) {
-    const x = Math.round(Math.max(-1, Math.min(1, samples[i])) * 8388607);
-    v.setUint8(at, x & 255); v.setUint8(at + 1, x >> 8 & 255); v.setUint8(at + 2, x >> 16 & 255);
+  str(0, 'RIFF'); v.setUint32(4, 36 + frames * block, true); str(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, channels.length, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * block, true); v.setUint16(32, block, true); v.setUint16(34, 24, true);
+  str(36, 'data'); v.setUint32(40, frames * block, true);
+  for (let i = 0, at = 44; i < frames; i++) for (const channel of channels) {
+    const x = Math.round(Math.max(-1, Math.min(1, channel[i])) * 8388607);
+    v.setUint8(at++, x & 255); v.setUint8(at++, x >> 8 & 255); v.setUint8(at++, x >> 16 & 255);
   }
   return buf;
 }
@@ -114,7 +115,7 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
   process([input]) { if (input[0]) this.port.postMessage({ frame: currentFrame, data: input[0].slice() }); return true; }
 });`;
 
-// app: { file(), position(), pause(), seek(t), toast(msg), download(name,data,type), row() the selected row's id }
+// app: { file(), position(), pause(), seek(t), toast(msg), row() the selected row's id }
 // the voice waveform: vocal(row,firstBin,values), saved(row)
 // and for shared sessions: remoteRecord(), recState(phase,position,secondsUntilStart), changed(), session(), take(take),
 // shared() the session's rows and recordings or null, fetchShared(row)
@@ -531,10 +532,26 @@ function recorder(el, app) {
     await tx('takes', 'readwrite', s => s.delete(id));
     await tx('info', 'readwrite', s => s.delete(id));
   }
-  async function exportRow(id, name) {
-    const t = await mine(id);
-    if (!t) return app.toast('This row has nothing recorded yet');
-    app.download(name, encodeWav(alignTake(t.raw, t.rate, t.from, t.delay), t.rate), 'audio/wav');
+  // a row as a file that starts where the beat starts
+  async function rowData(track) {
+    if (session()) {
+      const data = await app.fetchShared(track.id);
+      return track.trimmed ? padWav(data, track.from) : data;
+    }
+    const t = await mine(track.id);
+    if (!t) throw Error('This row could not be read');
+    return encodeWav(alignTake(t.raw, t.rate, t.from, t.delay), t.rate);
+  }
+  // the beat with these rows, as one file. Only one row's audio is held at a time
+  async function songData(tracks, progress) {
+    const beat = await loadBeat();
+    const mixed = mixer(Array.from({ length: beat.numberOfChannels }, (_, i) => beat.getChannelData(i)), beat.sampleRate);
+    for (const [i, track] of tracks.entries()) {
+      progress(i);
+      const clip = await readClip(track);
+      mixed.add(clip.buffer.getChannelData(0), clip.at);
+    }
+    return encodeWav(mixed.finish(), beat.sampleRate);
   }
   // the preview of a file that came without one
   async function peaksOf(data) {
@@ -583,7 +600,7 @@ function recorder(el, app) {
   })();
 
   return {
-    open, stop, rowChanged, mixChanged, infos, forget, exportRow, peaksOf, pad: padWav, load: get,
+    open, stop, rowChanged, mixChanged, infos, forget, rowData, songData, peaksOf, load: get,
     // plays the song with the vocals, or pauses it
     mix: () => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(playMix); },
     mixing: () => !!mix,

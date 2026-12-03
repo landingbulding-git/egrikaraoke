@@ -37,7 +37,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **One vocal (2026-12-03):** there is no Stop button, only Record and Pause. Each song in a session has one vocal file, and every recording writes into it from wherever the song is, after up to 3 s of beat as a count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part. Each pause saves and uploads the whole file again. The producer deletes it to start over. The delay correction applies to the whole vocal. Not tested before deploying.
 
-## Multiple vocal rows (agreed 2026-12-03; steps 1 to 3 built, not yet tested, also not with 150+ rows)
+## Multiple vocal rows (agreed 2026-12-03; all four steps built, not yet tested, also not with 150+ rows)
 
 A row is a separate vocal track with its own audio. Producers may need 150 or more.
 
@@ -59,7 +59,7 @@ A row is a separate vocal track with its own audio. Producers may need 150 or mo
 **Downloads (the producer uses FL Studio):**
 - All rows: a ZIP with one WAV per row, named after the row with its number in front.
 - The full song: one WAV mixing the beat with all rows that are not muted, turned down if it would clip.
-- Alignment in FL Studio: no documentation found that FL Studio places a WAV by its Broadcast WAV timestamp. Proposed instead (to be confirmed): every row file starts at 0:00 of the song, so dropping them at the start lines them up. The ZIP compresses the silence, but unpacked, 150 rows of a 4-minute song take about 5 GB.
+- Alignment in FL Studio: no documentation found that FL Studio places a WAV by its Broadcast WAV timestamp. Proposed instead (to be confirmed): every row file starts at 0:00 of the song and ends where the row ends, so dropping them at the start lines them up. The ZIP compresses the silence; unpacked, 150 rows of a 4-minute song can take a few GB.
 
 **Build order:**
 1. Rows (add with a name, select, rename, delete, record into the selected one), trimmed storage, resizable panel.
@@ -157,7 +157,7 @@ A 4-minute take is about 35 MB. Uploads go through the worker, which caps files 
 
 ## Code structure
 
-The app is in `public/`: `index.html` (page, lyric import, waveform), `karaoke.js`, `record.js`, `rows.js` (vocal rows) and `session.js`. The server is `worker/index.js`.
+The app is in `public/`: `index.html` (page, lyric import, waveform), `karaoke.js`, `record.js`, `rows.js` (vocal rows), `download.js` (ZIP and full song) and `session.js`. The server is `worker/index.js`.
 
 ## Assumptions to confirm
 

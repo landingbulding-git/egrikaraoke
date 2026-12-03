@@ -196,11 +196,6 @@ function sharedSession(app) {
       send({ type: 'listen', take: row, at });
       await listen(row, at);
     },
-    // the downloaded file starts where the beat starts
-    async download(row, name) {
-      const take = app.rows.entry(row), data = await (await api('/takes/' + row)).arrayBuffer();
-      app.download(name, take.trimmed ? rec.pad(data, take.from) : data, 'audio/wav');
-    },
   });
 
   /* ---------- session content ---------- */
