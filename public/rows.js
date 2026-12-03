@@ -401,24 +401,27 @@ function vocalRows(app) {
     const ids = new Set([...selection(), ...chosenRows().map(g => g.id)]);
     if (!ids.size) return toast('Előbb adj hozzá egy sávot');
     set({ ...state, rows: state.rows.map(r => ids.has(r.id) ? { ...r, color: n || undefined } : r) });
-    run(() => store.colors([...ids].map(id => ({ id, color: n }))));
+    saving('A színt', () => store.colors([...ids].map(id => ({ id, color: n }))));
   }
   const colorOf = id => COLORS[find(id)?.color - 1];
+  // a change that disappears again needs saying why, and for longer than a passing message
+  const saving = (what, f) => Promise.resolve().then(f).catch(e => alert(`${what} nem sikerült menteni: ${e.message}${e.status ? ` (${e.status})` : ''}`));
 
   /* ---------- markers: named places in the song, shown under the time bar ---------- */
   const MARKS = 200;
   function keepMarkers(markers) {
     set({ ...state, markers: markers.sort((a, b) => a.t - b.t) });
-    run(() => store.markers(state.markers));
+    saving('A jelölőt', () => store.markers(state.markers));
   }
-  // a new marker at a song position, without a name yet. Where there is one already, it is renamed
+  // a new marker at a song position, named as it is placed; the name may be left empty. On an existing one: renamed
   function mark(at) {
     if (!store) return toast('Előbb töltsd be a dalszöveget és a zenét');
     const there = state.markers.find(m => Math.abs(m.t - at) < .05);
     if (there) return renameMarker(there.id);
     if (state.markers.length >= MARKS) return toast('Túl sok a jelölő');
-    keepMarkers([...state.markers, { id: Math.max(Date.now(), ...state.markers.map(m => m.id + 1)), t: round(Math.max(0, at)), name: '' }]);
-    toast('Jelölő lerakva. Dupla kattintással nevezheted el.');
+    const given = prompt('A jelölő neve', '');
+    if (given === null) return;
+    keepMarkers([...state.markers, { id: Math.max(Date.now(), ...state.markers.map(m => m.id + 1)), t: round(Math.max(0, at)), name: given.trim().slice(0, 60) }]);
   }
   function renameMarker(id) {
     const found = state.markers.find(m => m.id === id);

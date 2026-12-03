@@ -2,7 +2,7 @@
 // so a take lines up with the beat once the computer's own audio delay is taken off.
 {
 const TAIL = .6, MAXDELAY = 600;
-const START = .1; // seconds from pressing record to the beat; in a session longer if the other computer needs it to hear of it
+const START = .1; // seconds from pressing record to the beat
 const CLICKS = 6, EVERY = .7, QUIET = .3; // delay measurement
 const BINS = 50; // points per second in the drawn voice waveform
 const RATE = 48000; // fixed: some computers run at 192 kHz, which makes the vocal too big to upload
@@ -342,7 +342,7 @@ function recorder(el, app) {
   // plays the beat from `position` and captures from there
   function roll(buffer, position) {
     from = position; until = Infinity; live = null;
-    t0 = frameAfter(session() ? Math.max(START, app.startIn?.() ?? .35) : START);
+    t0 = frameAfter(START); // in a session the producer's computer catches up with it
     capture = [];
     play(buffer, t0, from).onended = () => pause();
     set('rec', '● Felvétel');

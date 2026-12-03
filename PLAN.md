@@ -146,7 +146,7 @@ npx wrangler deploy
 
 **Done when:** two computers on different networks can run a full rehearsal and recording.
 
-**Quicker starts, shortcuts, markers, colours (2026-12-04):** how soon both computers start now follows the measured time a message takes (150–800 ms, at once when alone) instead of fixed waits; recording no longer asks the server for the session first; the beat, the rows and the selected row's recording are read in advance. R records or pauses, Shift + B returns to 0:00, Y puts a marker at the playhead (double click names it, right click deletes it). Selected rows can be given one of ten colours.
+**Quicker starts, shortcuts, markers, colours (2026-12-04):** whoever presses play starts after 80 ms (at once when alone) and a computer the message reaches later skips ahead to stay in step; recording no longer asks the server for the session first; the beat, the rows and the selected row's recording are read in advance. R records or pauses, Shift + B returns to 0:00, Y asks for a name and puts a marker at the playhead (double click renames it, right click deletes it). Selected rows can be given one of ten colours.
 
 ## Phase 4: Live talk
 
