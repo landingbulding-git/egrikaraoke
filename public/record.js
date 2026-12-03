@@ -136,6 +136,8 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 });`;
 
 // app: { file(), position(), pause(), seek(t), toast(msg), row() the selected row's id }
+// the delay in a session is the singer's, set by the producer: elsewhere() true on the producer's computer,
+// remoteDelay(ms), remoteCalibrate(), measured(text) on the singer's
 // the voice waveform: vocal(row,firstBin,values), saved(row,sung) with the [from,to] just recorded
 // and for shared sessions: remoteRecord(), recState(phase,position,secondsUntilStart), changed(), session(), take(take),
 // shared() the session's rows and recordings or null, fetchShared(row)
@@ -148,9 +150,9 @@ function recorder(el, app) {
     <label class="r-check"><input type="checkbox" class="r-phones"> I'm wearing wired headphones</label>
     <button data-a="rec" class="r-rec">● Record</button>
     <p class="r-status" role="status"></p>
-    <label>Delay correction <span><input type="number" class="r-delay" min="0" max="${MAXDELAY}" step="1"> ms</span></label>
+    <label class="r-delaybox">Delay correction <span><input type="number" class="r-delay" min="0" max="${MAXDELAY}" step="1"> ms</span></label>
     <button data-a="cal">Measure delay</button>
-    <small>To measure: hold one headphone against the microphone, then press the button.</small>
+    <small class="r-help">To measure, one headphone is held against the singer's microphone. Then press the button.</small>
   </div>`;
   const q = s => el.querySelector(s);
   const micSel = q('.r-mic'), meter = q('.r-meter i'), phones = q('.r-phones'), recBtn = q('.r-rec'),
@@ -194,21 +196,34 @@ function recorder(el, app) {
     await keep(t);
   }
   const announce = (t, sung) => { app.saved?.(t.id, sung); app.take?.(t); };
-  // the delay correction applies to the selected row and to rows recorded from now on
-  async function setDelay(v) {
-    const ms = delay(v);
+  // the delay correction applies to the selected row and to rows recorded from now on. One change at a time
+  let delaying = Promise.resolve();
+  function setDelay(v) {
+    const done = delaying.then(() => correct(v));
+    delaying = done.catch(() => {});
+    return done;
+  }
+  async function correct(v) {
+    const ms = delay(v), id = app.row?.();
+    let t;
+    // in a session the row may only be on the server. It is read before the setting changes
+    if (id && session()) { await audio(); t = await current(id); }
+    else if (id) t = await mine(id);
     delayIn.value = ms; store('karaoke-delay', ms);
-    const t = await mine(app.row?.());
-    if (!t || t.delay === ms) return;
-    t.delay = ms;
-    await changedHere(t);
-    announce(t);
+    if (t && t.delay !== ms) {
+      t.delay = ms;
+      await changedHere(t);
+      announce(t);
+    }
+    app.changed?.();
   }
   // called when another row is selected: show its delay correction
   async function rowChanged() {
-    if (state !== 'idle') return;
+    if (state !== 'idle' || app.elsewhere?.()) return;
     const id = app.row?.(), t = await mine(id).catch(() => undefined);
-    if (state === 'idle' && id === app.row?.()) delayIn.value = t ? t.delay : delay(stored('karaoke-delay') ?? delayIn.value);
+    if (state !== 'idle' || app.elsewhere?.() || id !== app.row?.()) return;
+    delayIn.value = t ? t.delay : delay(stored('karaoke-delay') ?? delayIn.value);
+    app.changed?.();
   }
 
   const phaseOf = s => s === 'rec' ? 'rec' : 'off';
@@ -349,6 +364,7 @@ function recorder(el, app) {
     const start = Math.max(0, at ?? app.position());
     app.seek(start); // the lyrics show that place while getting ready
     set('busy', 'Getting ready…');
+    await delaying;
     if (!stream) await micOn();
     const buffer = await loadBeat();
     const found = await current(id);
@@ -393,7 +409,7 @@ function recorder(el, app) {
     if (state === 'rec') return pause();
     if (state === 'busy') { silence(); return set('idle'); }
     if (state === 'play') { const at = hearing(); silence(); app.seek(at); set('idle'); return rowChanged(); }
-    if (state === 'cal') { silence(); capture = null; return set('idle', 'Measurement cancelled'); }
+    if (state === 'cal') { silence(); capture = null; set('idle', 'Measurement cancelled'); return app.measured?.('Measurement cancelled'); }
   }
 
   async function save() {
@@ -404,7 +420,7 @@ function recorder(el, app) {
     take.fresh = [...(take.fresh || []), sung];
     await changedHere(take);
     tk = null;
-    set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : 'Saved. Record carries on from where the song is.');
+    set('idle', clipped ? 'Saved, but the input was too loud. Turn the microphone down.' : session() ? 'Saved.' : 'Saved. Record carries on from where the song is.');
     announce(take, sung);
   }
 
@@ -528,19 +544,27 @@ function recorder(el, app) {
     }
   }
 
-  async function calibrate() {
-    set('busy', 'Getting ready…');
+  // count: seconds to get the headphone to the microphone, when the producer asked for the measurement
+  let measurement = 0;
+  async function calibrate(count = 0) {
+    const run = ++measurement, cancelled = () => state !== 'cal' || run !== measurement;
+    set('cal', 'Getting ready…');
     if (!stream) await micOn();
-    if (state !== 'busy') return;
+    for (let s = count; s > 0 && !cancelled(); s--) {
+      status.textContent = `Measuring the delay: hold one headphone against the microphone… ${s}`;
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+    if (cancelled()) return;
     app.pause();
     t0 = frameAfter(.5); capture = [];
     for (let k = 0; k < CLICKS; k++) click(t0 + k * EVERY, 1);
-    set('cal', 'Measuring, stay quiet…');
+    status.textContent = 'Measuring, stay quiet…';
+    const finish = msg => { set('idle', msg); app.measured?.(msg); };
     timer = setTimeout(() => {
       const ms = measureDelay(assemble(capture, Math.round((t0 - QUIET) * ctx.sampleRate)), ctx.sampleRate);
       capture = null; silence();
-      if (ms === null) return set('idle', "Couldn't hear the clicks clearly. Hold the headphone closer to the microphone and try again.");
-      setDelay(ms); set('idle', `Measured ${ms} ms. The vocal uses it.`);
+      if (ms === null) return finish("Couldn't hear the clicks clearly. Hold the headphone closer to the microphone and try again.");
+      setDelay(ms).then(() => finish(`Measured ${ms} ms. The vocal uses it.`), e => finish(e.message));
     }, (.5 + CLICKS * EVERY + .5) * 1000);
   }
 
@@ -619,11 +643,15 @@ function recorder(el, app) {
     }
     if (state !== 'idle') return app.toast('Pause first');
     if (a === 'mic') run(async () => { await micOn(); set('idle', 'Microphone is on'); });
-    else if (a === 'cal') run(calibrate);
+    else if (a === 'cal' && !app.remoteCalibrate?.()) run(() => calibrate());
   });
   el.addEventListener('change', e => {
     if (e.target === micSel) run(async () => { await micOn(micSel.value); set('idle'); });
-    else if (e.target === delayIn) setDelay(delayIn.value);
+    else if (e.target === delayIn) {
+      delayIn.value = delay(delayIn.value);
+      delayIn.blur(); // so that it can be put back if the singer can't be reached
+      if (!app.remoteDelay?.(+delayIn.value)) setDelay(delayIn.value).catch(err => app.toast(err.message));
+    }
     else if (e.target === phones) app.changed?.();
     e.target.blur();
   });
@@ -657,6 +685,23 @@ function recorder(el, app) {
       if (state === 'play') stop();
       if (state !== 'idle') return 'Still busy, try again in a moment';
       try { await record(at, row); return null; } catch (e) { fail(e); return status.textContent; }
+    },
+    // busy with something other than playing: recording, getting ready for it, or measuring
+    holding: () => state !== 'idle' && state !== 'play',
+    delay: () => delay(delayIn.value),
+    // on the producer's computer: the singer's delay, '' while unknown, and what the singer's computer reports
+    showDelay: ms => { if (document.activeElement !== delayIn) delayIn.value = ms; },
+    say: text => { if (state === 'idle') status.textContent = text; },
+    // asked for by the producer. Both return the reason when it couldn't be done
+    applyDelay: async ms => {
+      if (state === 'play') stop();
+      if (state !== 'idle') return 'Still busy, try again in a moment';
+      try { await setDelay(ms); return null; } catch (e) { return explain(e); }
+    },
+    measure: async () => {
+      if (state === 'play') stop();
+      if (state !== 'idle') return 'Still busy, try again in a moment';
+      try { await calibrate(5); return null; } catch (e) { fail(e); return status.textContent; }
     },
     // the singer is recording, as seen from the producer's computer
     remote: phase => { if (state === 'idle') buttons(phase); },

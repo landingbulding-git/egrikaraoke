@@ -37,6 +37,8 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **One vocal (2026-12-03):** there is no Stop button, only Record and Pause. Each song in a session has one vocal file, and every recording writes into it from wherever the song is, starting at once, with no count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part. Each pause saves and uploads the whole file again. The producer deletes it to start over. The delay correction applies to the whole vocal. A singer who joins is moved to the producer's place in the song. Not tested before deploying.
 
+**Singer and producer controls (2026-12-03):** the singer has no Record or Pause for recordings; only the producer starts and pauses them, and a recording is saved if the producer leaves. Delay correction and "Measure delay" are on the producer's screen and act on the singer's computer: the measurement plays there after a 5 s countdown, with one headphone held against the singer's microphone. Working alone (no session), all controls stay on one screen. Not tested before deploying.
+
 ## Multiple vocal rows (agreed 2026-12-03; all four steps built, not yet tested, also not with 150+ rows)
 
 A row is a separate vocal track with its own audio. Producers may need 150 or more.
@@ -163,6 +165,6 @@ The app is in `public/`: `index.html` (page, lyric import, waveform), `karaoke.j
 
 ## Assumptions to confirm
 
-1. The singer controls playback and recording only.
+1. The singer controls playback only; recording is the producer's.
 2. Singers don't join from a phone.
 3. Lyric timing is fixed outside the app; the producer can resend corrected lyrics to the session.
