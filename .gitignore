@@ -8,3 +8,7 @@
 
 # lyric video project, kept out of git
 lyric-motion/
+
+# Cloudflare local secrets and state
+.dev.vars
+.wrangler/

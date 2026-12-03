@@ -2,14 +2,72 @@
 
 Goal: a producer and a singer join one online session, rehearse with karaoke lyrics on the beat, talk to each other, and record the vocal.
 
-## What we start with
+## Status (2026-12-03)
 
-| Already works (`index.html`) | Missing |
+| Phase | State |
+|---|---|
+| 1. Karaoke view | Built and on `main`. Not yet tried with a real song |
+| 2. Recording | Built and on `main`. Tested with a fake microphone only; timing on real hardware is unverified |
+| 3. Shared session | **In progress** on branch `cloudflare-phase3`. See "Continue here" |
+| 4. Live talk | Not started |
+
+## Continue here
+
+Do not merge `cloudflare-phase3` into `main` until it works: the branch removes the Vercel files.
+
+**Decided:** host on Cloudflare (Worker + Durable Objects + R2), in the **EgriProd Cloudflare account** (ID starts `e5d566ad`), not the `gmail` account (ID starts `074bfd6f`). Run `wrangler whoami` before creating or deploying anything. The free R2 allowance is shared with the EgriProd review portal's `egriprod-review` bucket; this app gets its own bucket, `egrikaraoke`.
+
+**Written, only syntax-checked (never run):**
+- App files moved to `public/`.
+- `worker/index.js`: producer password sign-in, singer invite link (`/join?s=ID&k=KEY`), one Durable Object per session, beat/lyrics/takes stored in R2, WebSocket relay with ping for a shared clock, "Fit with AI" ported to `/api/align`.
+- `wrangler.jsonc`, `.dev.vars.example`. `middleware.js`, `api/align.mjs` and `.env.example` removed.
+
+**Left to build:**
+- `public/session.js` (and load it from `index.html`):
+  - Producer creates a session, uploads the beat and lyrics, copies the invite link. Reopening `/?s=ID` loads the session.
+  - Singer sees karaoke mode only (no editing, no file loading, speed fixed at 1x) and presses a "Join" button first, so the browser allows audio.
+  - Clock sync from `ping`/`pong`; play, pause and seek are scheduled at a shared time on both computers.
+  - Messages the worker relays: `play`, `pause`, `seek`, `record`, `stop`, `rec`, `listen`, `note`, `hello`. It sends `peers`, `takes`, `reload`.
+- `public/record.js` changes: record from a given position, report recording start and stop, let the producer's button record on the singer's computer (only once the singer's mic is on and the headphones box is ticked), upload each take as an aligned WAV, retry until it succeeds, and list and play shared takes.
+- Producer can delete a session or shared take to free space.
+- Test locally, then deploy.
+
+**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `GET`/`PUT`/`DELETE .../takes/:takeId` (headers `x-from`, `x-length`); `GET .../ws`.
+
+**Run locally:** copy `.dev.vars.example` to `.dev.vars`, fill it in, then:
+
+```bash
+npx wrangler dev
+```
+
+**Deploy (after testing):**
+
+```bash
+npx wrangler r2 bucket create egrikaraoke
+```
+
+```bash
+npx wrangler secret put APP_PASSWORD
+```
+
+```bash
+npx wrangler secret put ELEVENLABS_API_KEY
+```
+
+```bash
+npx wrangler deploy
+```
+
+**Note:** `.claude/autopush.sh` commits all changes on the current branch and pushes `main`. It did not run during the 2026-12-03 work; check it before relying on either behavior.
+
+## What we started with
+
+| Already worked (`index.html`) | Was missing |
 |---|---|
 | Lyric import (SRT, JSON, documents) | Karaoke display |
 | MP3 loading, waveform, playback, speed | Microphone recording |
-| Word-level timing editor and "Fit with AI" (`api/align.mjs`) | Sessions: everything lives in one browser (`localStorage`) |
-| Password gate (`middleware.js`), hosting setup for Vercel | File storage, live sync, singer invites |
+| Word-level timing editor and "Fit with AI" | Sessions: everything lived in one browser (`localStorage`) |
+| Password gate | File storage, live sync, singer invites |
 
 ## Phase 1: Karaoke view
 
@@ -52,25 +110,24 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 - **Later, if that feels clunky:** voice built into the app with a service such as LiveKit or Daily.
 - Singing together live over the internet will not stay in time. The producer coaches between takes.
 
-## Technical choices (proposed)
+## Technical choices
 
-| Need | Proposal | Why |
+| Need | Choice | Why |
 |---|---|---|
-| Hosting | Stay on Vercel | Already set up |
-| Live sync, sessions, file storage | Supabase | One service covers all three |
-| Alternative for files | Cloudflare R2 | Worth it if the studio prefers to keep audio there |
+| Hosting | Cloudflare Worker with static assets | Free, and Vercel's free plan is meant for non-commercial use |
+| Sessions and live sync | Durable Objects (SQLite) | Available on the free plan, with daily limits |
+| File storage | R2 | 10 GB free, no download fees |
 | Recording | Web Audio with an AudioWorklet | Gives raw audio and precise timing |
 | Browsers | Desktop Chrome first | One target to get recording right |
 
-Files should upload straight from the browser to storage, because Vercel rejects requests over 4.5 MB. Check the storage plan's file size and space limits before Phase 3: a few minutes of WAV is tens of megabytes.
+A 4-minute take is about 35 MB. Uploads go through the worker, which caps files at 95 MB. Check current free limits in the Cloudflare dashboard.
 
 ## Code structure
 
-`index.html` is about 575 lines of dense code. Put the new parts in separate files (`karaoke.js`, `record.js`, `session.js`) and don't rewrite the editor.
+The app is in `public/`: `index.html` (editor), `karaoke.js`, `record.js`, and next `session.js`. The server is `worker/index.js`. Don't rewrite the editor.
 
-## Decisions to make
+## Assumptions to confirm
 
-1. Supabase, or something else?
-2. May the singer control everything, or only playback and recording?
-3. Should singers also be able to join from a phone? (This plan assumes no.)
-4. Does the producer need to edit lyric timing during a live session?
+1. The singer controls playback and recording only.
+2. Singers don't join from a phone.
+3. The producer doesn't edit lyric timing live; they can resend the lyrics to the session.
