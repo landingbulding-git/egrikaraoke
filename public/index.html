@@ -225,7 +225,7 @@ body:not(.is-producer) .in-session-only{display:none}
     <button id="railKeys" title="Billentyűparancsok"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17 10h.01M8 14h8"/></svg></button>
   </nav>
   <div id="keys" hidden>
-    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Húzás a sávokon</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
+    <b>Szóköz</b><span>Lejátszás vagy szünet</span><b>← →</b><span>5 mp vissza vagy előre</span><b>↑ ↓</b><span>Előző vagy következő sáv</span><b>+ −</b><span>Nagyítás, kicsinyítés</span><b>Görgő az idősávon</b><span>Nagyítás az egérnél</span><b>Ctrl + görgő</b><span>Sávok magassága</span><b>Darab húzása</b><span>Áthelyezés</span><b>Húzás üres helyről</b><span>Kijelölés</span><b>Alt + húzás</b><span>Másolat készítése</span>
     <b>Q</b><span>Törlés balra</span><b>S</b><span>Kettévágás</span><b>W</b><span>Törlés jobbra</span><b>Delete</b><span>Kijelölés törlése</span><b>Ctrl + Z</b><span>Visszavonás</span><b>Ctrl + A</b><span>Minden sáv kijelölése</span><b>Esc</b><span>Szünet, vagy a kijelölés törlése</span>
   </div>
   <div id="cards">
@@ -292,7 +292,7 @@ body:not(.is-producer) .in-session-only{display:none}
   </div>
   <div id="area">
     <div id="side"><div class="side-beat"><div>Alap<button class="pill" id="addRow">+ Sáv</button></div><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
-    <div id="tl" title="Idősáv: kattints az ugráshoz, görgess a nagyításhoz · Sávok: téglalapot húzva jelölj ki darabokat, a kijelöltet húzd bárhova, Alt + húzás: másolat · ⌘/Ctrl + görgő: sávmagasság"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
+    <div id="tl" title="Idősáv: kattints az ugráshoz, görgess a nagyításhoz · Sávok: darabot húzva helyezd át (Alt: másolat), üres helyről húzott téglalappal jelölj ki többet · ⌘/Ctrl + görgő: sávmagasság"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -413,8 +413,8 @@ $('area').addEventListener('wheel',e=>{const r=tl.getBoundingClientRect(),y=e.cl
   else if(y>BEAT)rowList.scrollTop+=e.deltaY;
   else tl.scrollLeft+=e.deltaY},{passive:false});
 /* The playhead moves only by the time bar: press or drag there, and the other computer follows once you let go.
-   On the rows a click selects a piece, and a rectangle dragged from anywhere under the beat, empty space too, selects
-   the pieces it touches. Dragging what is selected moves it; with Alt a copy is dragged away */
+   On the rows a click selects a piece, and dragging a piece moves it, with the others selected along with it; with Alt a
+   copy is dragged away. A rectangle dragged from empty space, in a row or below them, selects the pieces it touches */
 let scrubbing=false;
 const rowAt=y=>Math.floor((y-BEAT+rowList.scrollTop)/rows.rowHeight());
 const rowUnder=y=>y>BEAT&&rows.list()[rowAt(y)];
@@ -424,7 +424,7 @@ function follow(move,end){scrubbing=true;
   const up=ev=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);scrubbing=false;tl.style.cursor='';end(ev.type==='pointercancel')};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)}
 tl.addEventListener('pointermove',e=>{if(scrubbing)return;const y=e.clientY-tl.getBoundingClientRect().top,row=rowUnder(y),t=timeAt(e.clientX);
-  tl.style.cursor=y<=RULER?'pointer':y<=BEAT||rowsLocked()?'default':row&&e.altKey&&rows.pieceAt(row.id,t)>=0?'copy':row&&rows.holds(row.id,t)?'grab':'text'});
+  tl.style.cursor=y<=RULER?'pointer':y<=BEAT||rowsLocked()?'default':row&&rows.pieceAt(row.id,t)>=0?(e.altKey?'copy':'grab'):'crosshair'});
 tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.clientY-r.top;
   // below clientHeight is the scrollbar
   if(rowsLocked()||e.button||y>tl.clientHeight)return;
@@ -440,7 +440,7 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.cli
   if(e.ctrlKey||e.metaKey||e.shiftKey)return row&&rows.point(row.id,e);
   const t=timeAt(e.clientX),first=rowAt(y),left=tl.scrollLeft,copy=e.altKey,inside=!!row&&rows.holds(row.id,t);
   if(row&&!inside)rows.point(row.id,e);
-  const carrying=inside||(!!row&&copy&&rows.pieceAt(row.id,t)>=0);
+  const carrying=inside||(!!row&&rows.pieceAt(row.id,t)>=0);
   if(carrying&&!inside)rows.selectPiece(row.id,t);
   let moving=false,held=null;
   follow(ev=>{
