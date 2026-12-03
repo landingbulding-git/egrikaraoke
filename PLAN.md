@@ -37,7 +37,7 @@ Goal: a producer and a singer join one online session, rehearse with karaoke lyr
 
 **One vocal (2026-12-03):** there is no Stop button, only Record and Pause. Each song in a session has one vocal file, and every recording writes into it from wherever the song is, after up to 3 s of beat as a count-in. Only the newly sung stretch is replaced: jumping ahead leaves silence in between, and going back overwrites that part. Each pause saves and uploads the whole file again. The producer deletes it to start over. The delay correction applies to the whole vocal. Not tested before deploying.
 
-## Multiple vocal rows (agreed 2026-12-03; steps 1 and 2 built, not yet tested, also not with 150+ rows)
+## Multiple vocal rows (agreed 2026-12-03; steps 1 to 3 built, not yet tested, also not with 150+ rows)
 
 A row is a separate vocal track with its own audio. Producers may need 150 or more.
 
@@ -69,7 +69,7 @@ A row is a separate vocal track with its own audio. Producers may need 150 or mo
 
 **Not yet:** folding groups (verse, chorus, harmonies).
 
-**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `PUT`/`DELETE .../rows/:rowId` (`{name,after}`); `PUT .../selected` (`{row}`); `GET`/`PUT .../takes/:rowId` (headers `x-from`, `x-length`) and `.../takes/:rowId/peaks`; `GET .../ws`.
+**API in the worker:** `POST /api/sessions`; `GET`/`DELETE /api/sessions/:id`; `PUT .../lyrics` (`{name,data}`); `GET`/`PUT .../beat` (header `x-name`); `PUT`/`DELETE .../rows/:rowId` (`{name,after}`); `PUT .../selected` (`{row}`); `PUT .../mix` (`{rows:[{id,mute,solo}]}`); `GET`/`PUT .../takes/:rowId` (headers `x-from`, `x-length`) and `.../takes/:rowId/peaks`; `GET .../ws`.
 
 **Run locally:** copy `.dev.vars.example` to `.dev.vars`, fill it in, then:
 

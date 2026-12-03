@@ -11,9 +11,12 @@ const rowFile = (number, name) => String(number).padStart(3, '0') + ' ' + (name.
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const matching = (rows, query) => { const wanted = plain(query.trim()); return wanted ? rows.filter(r => plain(r.name).includes(wanted)) : rows; };
 
-// app: { list, search (input), card, rec, toast, locked(), session() the session id or null, redraw() }
+// with any row soloed only the soloed ones are heard, otherwise all that aren't muted
+const heard = rows => { const solo = rows.some(r => r.solo); return r => !!(solo ? r.solo : !r.mute); };
+
+// app: { list, search (input), muteAll (button), card, rec, toast, locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
-  const { list, search, card, rec, toast } = app;
+  const { list, search, muteAll, card, rec, toast } = app;
   let state = { rows: [], selected: null, takes: [] }, store = null, live = null;
   let shown = [], fetching = 0; // shown: the rows that match the search
   const previews = new Map(); // row id -> { v: version drawn, data, loading }
@@ -32,19 +35,26 @@ function vocalRows(app) {
 
   function renderList() {
     shown = matching(state.rows, search.value);
+    const audible = heard(state.rows);
+    muteAll.textContent = allMuted() ? 'Unmute all' : 'Mute all';
+    muteAll.disabled = !state.rows.length;
     search.placeholder = state.rows.length === 1 ? 'Search 1 row' : `Search ${state.rows.length} rows`;
     const numbers = new Map(state.rows.map((r, i) => [r.id, i + 1]));
     list.replaceChildren(...shown.map(r => {
       const li = element('li', '', { id: r.id });
       li.classList.toggle('on', r.id === state.selected);
       li.title = r.name + ' (double-click to rename)';
+      const mute = element('button', 'M', { mix: 'mute' }), solo = element('button', 'S', { mix: 'solo' });
       const remove = element('button', '×', { remove: '' });
-      remove.title = 'Delete the row';
-      li.append(element('small', String(numbers.get(r.id))), element('span', r.name), remove);
+      mute.title = 'Mute'; solo.title = 'Solo'; remove.title = 'Delete the row';
+      mute.setAttribute('aria-pressed', !!r.mute); solo.setAttribute('aria-pressed', !!r.solo);
+      li.classList.toggle('quiet', !audible(r));
+      li.append(element('small', String(numbers.get(r.id))), element('span', r.name), mute, solo, remove);
       return li;
     }));
     if (state.rows.length && !shown.length) { const none = element('li', 'No row matches'); none.className = 'none'; list.append(none); }
   }
+  const allMuted = () => state.rows.length > 0 && state.rows.every(r => r.mute && !r.solo);
   function render() { renderList(); renderCard(); }
   function renderCard() {
     const row = current(), take = row && entry(row.id);
@@ -75,6 +85,7 @@ function vocalRows(app) {
     if (state.selected !== before) reveal();
     // reads the recording, so only when there is something new to show
     if (shownRecording() !== recording) rec.rowChanged();
+    rec.mixChanged();
     app.redraw();
   }
 
@@ -156,6 +167,24 @@ function vocalRows(app) {
     if (next) select(next.id);
   }
 
+  /* ---------- mute and solo ---------- */
+  function mix(changes) {
+    if (!store) return toast('Load the lyrics and the sound first');
+    const by = new Map(changes.map(c => [c.id, c]));
+    set({ ...state, rows: state.rows.map(r => by.has(r.id) ? { ...r, ...by.get(r.id) } : r) });
+    run(() => store.mix(changes));
+  }
+  function toggle(id, field) {
+    const r = state.rows.find(x => x.id === id);
+    if (r) mix([{ id, mute: !!r.mute, solo: !!r.solo, [field]: !r[field] }]);
+  }
+  const toggleAll = () => { const mute = !allMuted(); mix(state.rows.map(r => ({ id: r.id, mute, solo: false }))); };
+  // every recording, and whether it is to be heard
+  function tracks() {
+    const audible = heard(state.rows);
+    return state.rows.filter(r => entry(r.id)).map(r => ({ ...entry(r.id), audible: audible(r) }));
+  }
+
   /* ---------- search ---------- */
   function filter() {
     renderList();
@@ -179,7 +208,7 @@ function vocalRows(app) {
     const li = e.target.closest('li[data-id]');
     if (!li) return;
     const button = e.target.closest('button');
-    if (button) { button.blur(); return remove(+li.dataset.id); }
+    if (button) { button.blur(); return button.dataset.mix ? toggle(+li.dataset.id, button.dataset.mix) : remove(+li.dataset.id); }
     // the list is redrawn when the row changes, so the second click of a double-click lands on the selected row
     select(+li.dataset.id);
   });
@@ -199,7 +228,7 @@ function vocalRows(app) {
   const remember = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected })); } catch (e) { toast('The browser could not store the rows'); } };
   const localStore = key => ({
     label: 'Selected row', playText: 'Play',
-    add: () => remember(key), rename: () => remember(key), select: () => remember(key),
+    add: () => remember(key), rename: () => remember(key), select: () => remember(key), mix: () => remember(key),
     remove: id => { remember(key); return rec.forget(id); },
     peaks: async take => ({ first: take.first, v: take.peaks }),
     play: id => rec.listen(id),
@@ -222,7 +251,8 @@ function vocalRows(app) {
   render();
 
   return {
-    current, entry, set, add, select, step, peaks, clearSearch,
+    current, entry, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
+    audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,
     // the rows in view order, narrowed by the search
     list: () => shown,
@@ -241,6 +271,6 @@ function vocalRows(app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { rowFile, matching };
+if (typeof module !== 'undefined') module.exports = { rowFile, matching, heard };
 else Object.assign(window, { vocalRows, ROW_HEIGHT });
 }

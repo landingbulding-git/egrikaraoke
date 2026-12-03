@@ -180,6 +180,7 @@ function sharedSession(app) {
     rename: (row, name) => edit('/rows/' + row, 'PUT', { name }),
     remove: row => edit('/rows/' + row, 'DELETE'),
     select: row => edit('/selected', 'PUT', { row }),
+    mix: rows => edit('/mix', 'PUT', { rows }),
     async peaks(take) {
       try { return await (await api(`/takes/${take.id}/peaks`)).json(); }
       catch (e) {
@@ -304,10 +305,17 @@ function sharedSession(app) {
     playPause() {
       if (!shared()) return false;
       if (producer && singerPhase === 'rec') { send({ type: 'recpause' }); return true; }
+      if (rec.mixing()) { rec.stop(); return true; }
       if (rec.recording()) return false;
       if (rec.busy()) { stopBoth(); return true; }
       if (pending || !au.paused) { send({ type: 'pause', pos: au.currentTime }); halt(au.currentTime); }
       else play(au.currentTime);
+      return true;
+    },
+    // the vocals play on the producer's computer only, so a shared playback is paused first
+    beforeMix() {
+      if (joined && singerPhase === 'rec') { toast('Pause the recording first'); return false; }
+      if (shared() && (pending || !au.paused)) { send({ type: 'pause', pos: au.currentTime }); halt(au.currentTime); }
       return true;
     },
     seek() {
@@ -318,6 +326,7 @@ function sharedSession(app) {
     // the producer's record button records and pauses on the singer's computer
     remoteRecord() {
       if (!joined || !producer) return false;
+      if (rec.mixing()) rec.stop(); // recording starts from where the vocals had got to
       if (singerPhase === 'rec') send({ type: 'recpause' });
       else if (rec.busy()) stopBoth();
       else if (!online() || !peers.singer) toast('The singer is not connected');

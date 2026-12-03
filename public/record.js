@@ -118,6 +118,7 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 // the voice waveform: vocal(row,firstBin,values), saved(row)
 // and for shared sessions: remoteRecord(), recState(phase,position,secondsUntilStart), changed(), session(), take(take),
 // shared() the session's rows and recordings or null, fetchShared(row)
+// and for playing the vocals: tracks() every recording [{id,v,from,trimmed,audible}]
 function recorder(el, app) {
   el.innerHTML = `<div class="n-head">Recording</div><div class="r-row"></div><div class="r-body">
     <button data-a="mic">Turn on microphone</button>
@@ -138,6 +139,9 @@ function recorder(el, app) {
   // Every row has one recording, and recording writes into it. tk: the recording being written into.
   // lead: beat heard before recording starts. until: where recording was paused. stopped: the song position after that
   let tk = null, lead = 0, until = Infinity, stopped = 0, live = null;
+  // the song playing with the vocals: { out, rows: row id -> its volume }. clips: the audio of rows already read
+  let mix = null;
+  const clips = new Map();
   const stored = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   delayIn.value = stored('karaoke-delay') ?? 0;
@@ -266,8 +270,8 @@ function recorder(el, app) {
     if (!beat || beat.file !== f) beat = { file: f, buffer: await ctx.decodeAudioData(await f.arrayBuffer()) };
     return beat.buffer;
   }
-  function play(buffer, when, offset) {
-    const n = ctx.createBufferSource(); n.buffer = buffer; n.connect(ctx.destination); n.start(when, offset); nodes.push(n);
+  function play(buffer, when, offset, to = ctx.destination) {
+    const n = ctx.createBufferSource(); n.buffer = buffer; n.connect(to); n.start(when, offset); nodes.push(n);
     return n;
   }
   function click(when, level = .5) {
@@ -275,7 +279,7 @@ function recorder(el, app) {
     o.frequency.value = 1500; g.gain.setValueAtTime(level, when); g.gain.exponentialRampToValueAtTime(.001, when + .06);
     o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + .07); nodes.push(o);
   }
-  const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); };
+  const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); mix?.out?.disconnect(); mix = null; };
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
   // count in, then play the beat and capture. lead: seconds of beat heard before the capture position
@@ -359,7 +363,7 @@ function recorder(el, app) {
   function stop() {
     if (state === 'rec') return pause();
     if (state === 'busy') { silence(); return set('idle'); }
-    if (state === 'play') { silence(); app.seek(from + Math.max(0, ctx.currentTime - t0)); return set('idle'); }
+    if (state === 'play') { silence(); app.seek(from + Math.max(0, ctx.currentTime - t0)); set('idle'); return rowChanged(); }
     if (state === 'cal') { silence(); capture = null; return set('idle', 'Measurement cancelled'); }
   }
 
@@ -407,6 +411,83 @@ function recorder(el, app) {
     play(voice, t0, inFile).onended = () => stop();
     play(buffer, t0, from);
     set('play', 'Playing the row');
+  }
+
+  /* ---------- the song with the vocals, on this computer ---------- */
+  // a row's audio, and the song position where it begins
+  async function readClip(track) {
+    if (session()) {
+      const buffer = await ctx.decodeAudioData(await app.fetchShared(track.id));
+      return { buffer, at: track.trimmed ? track.from : 0 };
+    }
+    const t = await mine(track.id), samples = t && voiced(t);
+    if (!samples?.length) throw Error('This row could not be read');
+    const buffer = ctx.createBuffer(1, samples.length, t.rate);
+    buffer.copyToChannel(samples, 0);
+    return { buffer, at: t.from };
+  }
+  // kept until the row is recorded again, so playing a second time starts at once
+  function clipFor(track) {
+    let c = clips.get(track.id);
+    if (!c || c.v !== track.v) {
+      c = { v: track.v, ready: readClip(track) };
+      clips.set(track.id, c);
+      c.ready.catch(() => { if (clips.get(track.id) === c) clips.delete(track.id); });
+    }
+    return c.ready;
+  }
+  // starts a row's audio in step with the song, even when the song is already running
+  function join(id, clip, audible) {
+    const volume = ctx.createGain();
+    volume.gain.value = audible ? 1 : 0;
+    volume.connect(mix.out);
+    const when = Math.max(t0, ctx.currentTime + .05), offset = from + when - t0 - clip.at;
+    if (offset < clip.buffer.duration) play(clip.buffer, offset < 0 ? when - offset : when, Math.max(0, offset), volume);
+    mix.rows.set(id, volume);
+  }
+
+  async function playMix() {
+    set('busy', 'Loading…');
+    const m = mix = { out: null, rows: new Map() };
+    const buffer = await loadBeat();
+    const tracks = app.tracks(), wanted = tracks.filter(t => t.audible), loaded = new Map();
+    for (const id of clips.keys()) if (!tracks.some(t => t.id === id)) clips.delete(id);
+    let next = 0, done = 0;
+    // a few at a time
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      while (next < wanted.length && mix === m) {
+        const t = wanted[next++];
+        try { loaded.set(t.id, await clipFor(t)); } catch (e) {}
+        if (mix === m) status.textContent = `Loading vocals ${++done} of ${wanted.length}…`;
+      }
+    }));
+    if (mix !== m) return; // cancelled while loading
+    app.pause();
+    const position = app.position();
+    from = position < buffer.duration - .1 ? position : 0;
+    t0 = frameAfter(.15);
+    // everything goes through a limiter, so many rows together don't distort
+    m.out = ctx.createDynamicsCompressor();
+    Object.entries({ threshold: -2, knee: 0, ratio: 20, attack: .003, release: .1 }).forEach(([k, v]) => { m.out[k].value = v; });
+    m.out.connect(ctx.destination);
+    play(buffer, t0, from, m.out).onended = () => stop();
+    for (const [id, clip] of loaded) join(id, clip, true);
+    const missing = wanted.length - loaded.size;
+    set('play', missing ? `Playing. ${missing} of ${wanted.length} rows could not be loaded.` : 'Playing with the vocals');
+    mixChanged(); // something may have been muted while it was loading
+  }
+
+  // follows mute, solo and new recordings while the song plays
+  function mixChanged() {
+    const m = mix;
+    if (!m?.out) return;
+    const tracks = app.tracks();
+    for (const [id, volume] of m.rows) if (volume) volume.gain.value = tracks.some(t => t.id === id && t.audible) ? 1 : 0;
+    for (const t of tracks) {
+      if (!t.audible || m.rows.has(t.id)) continue;
+      m.rows.set(t.id, null); // on its way
+      clipFor(t).then(clip => { if (mix === m) { join(t.id, clip, true); mixChanged(); } }).catch(() => { if (mix === m) app.toast('A row could not be loaded'); });
+    }
   }
 
   async function calibrate() {
@@ -474,6 +555,7 @@ function recorder(el, app) {
     if (!a) return;
     if (a === 'rec') {
       if (app.remoteRecord?.()) return;
+      if (mix) stop(); // recording starts from where the vocals had got to
       return state === 'idle' ? run(() => record()) : stop();
     }
     if (state !== 'idle') return app.toast('Pause first');
@@ -501,7 +583,10 @@ function recorder(el, app) {
   })();
 
   return {
-    open, stop, rowChanged, infos, forget, exportRow, peaksOf, pad: padWav, load: get,
+    open, stop, rowChanged, mixChanged, infos, forget, exportRow, peaksOf, pad: padWav, load: get,
+    // plays the song with the vocals, or pauses it
+    mix: () => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(playMix); },
+    mixing: () => !!mix,
     listen: id => { if (state === 'play') stop(); if (state !== 'idle') return app.toast('Pause first'); run(() => listen(id)); },
     listenShared: (...a) => listenShared(...a).catch(fail),
     song: () => song,

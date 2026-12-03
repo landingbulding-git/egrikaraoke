@@ -177,6 +177,19 @@ export class Session extends DurableObject {
         return new Response('ok');
       }
     }
+    // which rows the producer hears
+    if (path === '/mix' && method === 'PUT') {
+      if (!producer) return fail(403, 'Only the producer can mute rows');
+      const body = await request.json().catch(() => null);
+      if (!Array.isArray(body?.rows)) return fail(400, 'Rows are missing');
+      meta = await this.meta();
+      for (const change of body.rows) {
+        const found = meta.rows.find((r) => r.id === change?.id);
+        if (found) Object.assign(found, { mute: !!change.mute, solo: !!change.solo });
+      }
+      await changed();
+      return new Response('ok');
+    }
     if (path === '/selected' && method === 'PUT') {
       if (!producer) return fail(403, 'Only the producer can select a row');
       const body = await request.json().catch(() => null);

@@ -38,7 +38,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #grip{display:grid;place-items:center;height:11px;border-top:1px solid var(--line);background:var(--pan);cursor:ns-resize;touch-action:none}
 #grip::after{content:"";width:48px;height:3px;border-radius:2px;background:var(--mut)}#grip:hover::after{background:var(--ink)}
 #area{display:flex;flex:1;min-height:0;background:var(--pan)}
-#side{display:flex;flex-direction:column;width:clamp(150px,18vw,240px);border-right:1px solid var(--line)}
+#side{display:flex;flex-direction:column;width:clamp(180px,20vw,260px);border-right:1px solid var(--line)}
 .side-beat{display:flex;flex-direction:column;justify-content:center;gap:8px;height:96px;flex-shrink:0;padding:0 8px;border-bottom:1px solid var(--line);color:var(--mut)}
 .side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
 #rowSearch{width:100%;min-height:30px;padding:0 8px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
@@ -48,7 +48,9 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #rowList li{display:flex;align-items:center;gap:8px;height:34px;padding:0 4px 0 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
 #rowList li.on{background:#35b3a933;box-shadow:inset 3px 0 var(--wordb)}
 #rowList small{color:var(--mut);font-variant-numeric:tabular-nums}#rowList span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#rowList button{min-height:24px;padding:0 7px;border:0;background:none;color:var(--mut)}#rowList button:hover{color:var(--ph)}
+#rowList button{min-height:24px;padding:0 6px;border:0;background:none;color:var(--mut)}#rowList button:hover{color:var(--ink)}#rowList button[data-remove]:hover{color:var(--ph)}
+#rowList button[data-mix]{font-size:11px;font-weight:600;gap:0}#rowList button[data-mix=mute][aria-pressed=true]{background:var(--ph);color:#000}#rowList button[data-mix=solo][aria-pressed=true]{background:var(--sceneb);color:#000}
+#rowList li.quiet span{opacity:.45}#muteAll:disabled{opacity:.4;cursor:default}
 #tl{position:relative;flex:1;overflow-x:auto;overflow-y:hidden;user-select:none;cursor:pointer}
 #inner{position:relative;height:100%}
 #wave{position:absolute;top:0;pointer-events:none}
@@ -76,7 +78,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 #sGate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:var(--bg);text-align:center}
 #sGate div{display:grid;gap:12px;justify-items:center;padding:20px}#sGate button{min-width:140px;justify-content:center}
 .s-up{margin:0;padding:0 10px;color:var(--sceneb)}
-.is-singer :is(.menu,#rate,#grip,#area,.tools){display:none}
+.is-singer :is(.menu,#rate,#grip,#area,.tools,#playMix,#muteAll){display:none}
 .is-singer #panel{height:auto!important;border-top:1px solid var(--line)}
 .is-producer #rec :is([data-a=mic],[data-a=cal],.r-mic,.r-meter,.r-body label,.r-body small){display:none}
 #rec>*{flex-shrink:0}
@@ -102,7 +104,7 @@ button:hover,.fb:hover{border-color:var(--mut)}button:focus-visible{outline:2px 
 <div id="panel">
   <div id="grip" role="separator" aria-orientation="horizontal" title="Drag to resize"></div>
   <div class="tl-head">
-    <button id="play">Play</button><span class="clock" id="clock">0:00.00</span>
+    <button id="play">Play</button><button id="playMix" title="Play the song with the vocals that aren't muted">▶ With vocals</button><button id="muteAll">Mute all</button><span class="clock" id="clock">0:00.00</span>
     <select id="rate" aria-label="Speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
     <input id="kSeek" type="range" min="0" step="0.1" value="0" aria-label="Position in the song">
     <div class="tools"><button id="zo" title="Zoom out (−)">−</button><button id="zi" title="Zoom in (+)">+</button></div></div>
@@ -179,7 +181,7 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
   const list=rows.list(),top=rowList.scrollTop;c.save();c.beginPath();c.rect(0,BEAT,W,H-BEAT);c.clip();
   for(let n=Math.floor(top/ROW_HEIGHT);n<list.length;n++){const y=BEAT+n*ROW_HEIGHT-top;if(y>=H)break;
     if(list[n].id===rows.selected()){c.fillStyle='#35b3a922';c.fillRect(0,y,W,ROW_HEIGHT)}
-    c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);c.fillStyle='#e0a24a';const v=rows.peaks(list[n].id),mid=y+ROW_HEIGHT/2;
+    c.fillStyle='#2a2a2f';c.fillRect(0,y+ROW_HEIGHT-1,W,1);c.fillStyle=rows.audible(list[n].id)?'#e0a24a':'#e0a24a55';const v=rows.peaks(list[n].id),mid=y+ROW_HEIGHT/2;
     for(let x=0;x<W;x++){const a=Math.floor((sl+x)/pps*50),b=Math.floor((sl+x+1)/pps*50);let m=0;for(let i=a;i<=b&&i<v.length;i++)if(v[i]>m)m=v[i];if(m){const h=Math.sqrt(m/99)*(ROW_HEIGHT/2-3);c.fillRect(x,mid-h,1,Math.max(1,h*2))}}}
   c.restore()}
 // many changes in a row (scrolling, previews arriving) are drawn once per frame
@@ -187,6 +189,8 @@ let frame=0;
 const redraw=()=>{frame||=requestAnimationFrame(()=>{frame=0;drawWave()})};
 // the song and the rows stay put while someone is recording
 const locked=()=>rec.busy()||!!session?.recording();
+// rows can still be selected and muted while the vocals play
+const rowsLocked=()=>locked()&&!rec.mixing();
 rowList.addEventListener('scroll',redraw);
 tl.addEventListener('scroll',drawWave);new ResizeObserver(drawWave).observe(tl);
 const zoomTo=(f,anchorX)=>{const ax=anchorX??tl.clientWidth/2,t=(tl.scrollLeft+ax)/pps;pps=Math.min(600,Math.max(15,pps*f));build();tl.scrollLeft=X(t)-ax};
@@ -201,10 +205,12 @@ let scrubbing=false;
 tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();
   // below clientHeight is the scrollbar
   const y=e.clientY-r.top;
-  if(locked()||e.button||y>tl.clientHeight)return;
+  if(rowsLocked()||e.button||y>tl.clientHeight)return;
   const row=y>BEAT&&rows.list()[Math.floor((y-BEAT+rowList.scrollTop)/ROW_HEIGHT)];if(row)rows.select(row.id);
+  // vocals that were playing carry on from the new place
+  const again=rec.mixing();if(again)rec.stop();
   const seek=ev=>{au.currentTime=Math.max(0,(ev.clientX-r.left+tl.scrollLeft)/pps)};scrubbing=true;seek(e);
-  const up=()=>{scrubbing=false;removeEventListener('pointermove',seek);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);session?.seek()};
+  const up=()=>{scrubbing=false;removeEventListener('pointermove',seek);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(again)rec.mix();else session?.seek()};
   addEventListener('pointermove',seek);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
 
 /* ---------- karaoke ---------- */
@@ -214,9 +220,11 @@ $('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
 const rec=recorder($('rec'),{file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:()=>rows.saved(),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
-  remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t)});
-rows=vocalRows({list:rowList,search:$('rowSearch'),card:$('rec').querySelector('.r-row'),rec,toast,locked,session:()=>session?.id(),redraw});
+  tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t)});
+rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),card:$('rec').querySelector('.r-row'),rec,toast,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
+$('muteAll').onclick=e=>{e.target.blur();rows.toggleAll()};
+$('playMix').onclick=e=>{e.target.blur();if(!rec.mixing()&&session&&!session.beforeMix())return;rec.mix()};
 // focus is dropped after seeking so Space keeps playing the song
 $('kSeek').onchange=e=>{e.target.blur();session?.seek()};
 
@@ -263,7 +271,7 @@ $('sS').onclick=()=>saveFile((name||'lyrics')+'.synced.srt',toSrt(),'text/plain'
 /* ---------- loop ---------- */
 let shownT=-1;
 (function loop(){const t=rec.time()??(au.currentTime||0);$('clock').textContent=fmt(t)+(dur?' / '+fmt(dur):'');$('ph').style.left=X(t)+'px';
-  drawKara(D.words,lineOf,t);$('kSeek').max=dur||total();if(document.activeElement!==$('kSeek'))$('kSeek').value=t;$('play').textContent=rec.busy()||!au.paused?'Pause':'Play';
+  drawKara(D.words,lineOf,t);$('kSeek').max=dur||total();if(document.activeElement!==$('kSeek'))$('kSeek').value=t;$('play').textContent=rec.busy()||!au.paused?'Pause':'Play';$('playMix').textContent=rec.mixing()?'❚❚ Pause vocals':'▶ With vocals';
   // the waveform follows the playhead when it moves, and can be scrolled freely when it doesn't
   if(t!==shownT&&!scrubbing){shownT=t;const x=X(t)-tl.scrollLeft;if(x>tl.clientWidth*.8||x<0)tl.scrollLeft=X(t)-tl.clientWidth*.2}
   requestAnimationFrame(loop)})();
