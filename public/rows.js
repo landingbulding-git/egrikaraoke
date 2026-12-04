@@ -684,7 +684,7 @@ function vocalRows(app) {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
     color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
-    removeSelected, picked: () => !!sel, range: () => sel?.range, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
+    removeSelected, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,

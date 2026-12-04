@@ -8,13 +8,13 @@ const PATIENCE = 12000; // how long one may take to come up, or to come back, be
 //        singerRecording() as seen by the producer, ice() the servers that help the two computers find each other }
 function voiceCall(app) {
   const $ = id => document.getElementById(id);
-  const box = $('call'), hearButton = $('hearOther'), note = $('callNote');
+  const box = $('call'), note = $('callNote');
   // only the producer has these: their own microphone, and the singer's
   const ownButton = $('railMic'), singerButton = $('railSingerMic');
   const sound = new Audio();
   sound.autoplay = true;
   let pc = null, n = 0, sender = null, early = [], since = 0, asked = 0, timer = 0;
-  let talking = false, opening = false, hearing = true, theirs = false;
+  let talking = false, opening = false, theirs = false;
   // both microphones are on from the start. wanted: how this one should be. singerWanted: the producer's choice for the singer
   let wanted = true, singerWanted = true, running = false;
   let own = null; // the producer's microphone. The singer talks into the one that records
@@ -39,7 +39,7 @@ function voiceCall(app) {
     c.onconnectionstatechange = () => {
       if (c !== pc) return;
       since = Date.now();
-      if (c.connectionState === 'connected') { app.send({ type: 'calltalk', on: talking }); tellSinger(); }
+      if (c.connectionState === 'connected') tell();
       update();
     };
     return c;
@@ -54,7 +54,7 @@ function voiceCall(app) {
   // The singer asks, the producer offers, the singer answers
   async function handle(m) {
     if (m.type === 'callask' && app.producer()) {
-      tellSinger();
+      tell();
       const number = Date.now(), c = await open(number);
       sender = c.addTransceiver('audio', { direction: 'sendrecv' }).sender;
       follow();
@@ -74,12 +74,15 @@ function voiceCall(app) {
     } else if (m.type === 'callice') {
       if (pc?.remoteDescription && m.n === n) await pc.addIceCandidate(m.c).catch(() => {});
       else early = [...early.slice(-50), m];
-    } else if (m.type === 'calltalk') theirs = !!m.on;
-    else if (m.type === 'callset' && !app.producer()) mic(!!m.on);
+    } else if (m.type === 'calltalk') {
+      theirs = !!m.on;
+      if (!app.producer() && typeof m.yours === 'boolean') mic(m.yours);
+    }
     update();
   }
 
-  function tellSinger() { if (app.producer()) app.send({ type: 'callset', on: singerWanted }); }
+  // whether this microphone is on; from the producer also how the singer's should be
+  const tell = () => app.send({ type: 'calltalk', on: talking, ...(app.producer() && { yours: singerWanted }) });
 
   // the singer's computer keeps the connection up
   function watch() {
@@ -100,14 +103,14 @@ function voiceCall(app) {
     const producer = app.producer(), who = producer ? 'Énekes' : 'Producer';
     // while the singer records, or measures the delay, the producer is not to be heard
     const quiet = !producer && app.rec.quiet();
-    sound.muted = !hearing || quiet;
+    // a singer switched off is not heard here, whatever their computer does
+    sound.muted = app.producer() ? !singerWanted : quiet;
     follow();
     show(ownButton, talking, 'A mikrofonom');
     show(singerButton, singerWanted, 'Az énekes mikrofonja');
-    write(hearButton, `${who} hangja: ${quiet ? 'felvétel alatt ki' : hearing ? 'be' : 'ki'}`);
-    hearButton.setAttribute('aria-pressed', !sound.muted);
-    hearButton.disabled = quiet;
     write(note, !app.other() ? '' : pc?.connectionState !== 'connected' ? 'Hívás kapcsolása…'
+      : producer && !singerWanted ? 'Az énekes mikrofonja ki'
+      : quiet ? 'Felvétel alatt a producer nem hallatszik'
       : producer && app.singerRecording() ? 'Felvétel: az énekes most nem hall' : !producer && !talking ? 'A mikrofonod ki van kapcsolva' : theirs ? '' : `${who} mikrofonja ki`);
   }
 
@@ -127,17 +130,16 @@ function voiceCall(app) {
     }
     opening = false;
     if (!running) { talking = false; return silent(); } // the call ended while the microphone was opening
-    follow(); app.send({ type: 'calltalk', on: talking }); play(); update();
+    follow(); tell(); play(); update();
   }
   ownButton.addEventListener('click', () => mic(!talking));
-  singerButton.addEventListener('click', () => { singerWanted = !singerWanted; tellSinger(); update(); });
-  hearButton.addEventListener('click', () => { hearing = !hearing; play(); update(); });
+  singerButton.addEventListener('click', () => { singerWanted = !singerWanted; tell(); play(); update(); });
 
   return {
     start() { running = true; box.hidden = false; clearInterval(timer); timer = setInterval(() => { watch(); update(); }, 200); update(); mic(true); },
     stop() { running = false; clearInterval(timer); close(); talking = false; silent(); box.hidden = true; },
     // someone came or went
-    peers() { if (!app.other()) { close(); asked = 0; } else { tellSinger(); watch(); } update(); },
+    peers() { if (!app.other()) { close(); asked = 0; } else { tell(); watch(); } update(); },
     receive(m) { working = working.then(() => handle(m)).catch(e => console.warn('call:', e)); return working; },
     update,
   };
