@@ -140,7 +140,7 @@ export class Session extends DurableObject {
     const prefix = id + '/';
     const save = () => store.put('meta', meta);
     const tooBig = () => !(Number(h.get('content-length')) > 0 && Number(h.get('content-length')) <= MAXFILE);
-    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes, markers: meta.markers || [] });
+    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes, markers: meta.markers || [], beatMute: !!meta.beatMute });
     const info = () => ({ name: meta.name, beat: meta.beat, duration: meta.duration, ...rows(), producer, key: producer ? meta.key : undefined });
     const stored = async () => {
       const objects = [];
@@ -256,12 +256,13 @@ export class Session extends DurableObject {
         return new Response('ok');
       }
     }
-    // which rows the producer hears
+    // which rows are heard, and whether the beat is
     if (path === '/mix' && method === 'PUT') {
       if (!producer) return fail(403, 'Sávot csak a producer némíthat');
       const body = await request.json().catch(() => null);
       if (!Array.isArray(body?.rows)) return fail(400, 'Hiányoznak a sávok');
       meta = await this.meta();
+      if (typeof body.beat === 'boolean') meta.beatMute = body.beat;
       for (const change of body.rows) {
         const found = meta.rows.find((r) => r.id === change?.id);
         if (found) Object.assign(found, { mute: !!change.mute, solo: !!change.solo });

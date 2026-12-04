@@ -62,7 +62,7 @@ const within = (clips, take) => clips
 // app: { list, search (input), muteAll (button), selectAll (button), undo (button), remove (button, for a piece), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
   const { list, search, muteAll, selectAll, undo: undoButton, remove: pieceButton, card, rec, toast } = app;
-  let state = { rows: [], selected: null, takes: [], markers: [] }, store = null, live = null;
+  let state = { rows: [], selected: null, takes: [], markers: [], beatMute: false }, store = null, live = null;
   let shown = [], fetching = 0; // shown: the rows that match the search
   const marked = new Set(), history = []; // marked: rows selected besides the one that records. history: edits to undo
   const previews = new Map(); // row id -> { v: version drawn, data, loading }
@@ -151,7 +151,7 @@ function vocalRows(app) {
   const shownRecording = () => state.selected + ':' + entry(state.selected)?.v;
   function set(next) {
     const before = state.selected, recording = shownRecording();
-    state = { rows: next.rows || [], selected: next.selected ?? null, takes: next.takes || [], markers: next.markers || [] };
+    state = { rows: next.rows || [], selected: next.selected ?? null, takes: next.takes || [], markers: next.markers || [], beatMute: !!next.beatMute };
     if (!current()) state.selected = state.rows[0]?.id ?? null;
     for (const id of previews.keys()) if (!state.rows.some(r => r.id === id)) previews.delete(id);
     for (const id of marked) if (id === state.selected || !find(id)) marked.delete(id);
@@ -537,6 +537,12 @@ function vocalRows(app) {
       .filter(t => t && (!t.regions || t.regions.length));
   }
 
+  function toggleBeat() {
+    if (!store) return toast('Előbb töltsd be a dalszöveget és a zenét');
+    set({ ...state, beatMute: !state.beatMute });
+    saving('Az alap némítását', () => store.beat(state.beatMute));
+  }
+
   /* ---------- search ---------- */
   function filter() {
     renderList();
@@ -641,11 +647,11 @@ function vocalRows(app) {
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
-  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected, markers: state.markers })); } catch (e) { toast('A böngésző nem tudta tárolni a sávokat'); } };
+  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected, markers: state.markers, beatMute: state.beatMute })); } catch (e) { toast('A böngésző nem tudta tárolni a sávokat'); } };
   const localStore = key => ({
     label: 'Kijelölt sáv', playText: 'Lejátszás',
     add: () => persist(key), rename: () => persist(key), select: () => persist(key), mix: () => persist(key), clips: () => persist(key),
-    colors: () => persist(key), markers: () => persist(key),
+    colors: () => persist(key), markers: () => persist(key), beat: () => persist(key),
     remove: id => { persist(key); return rec.forget(id); },
     async bake(take, kept, flat) {
       const drawn = await rec.rearrangeLocal(take.id, kept);
@@ -684,7 +690,7 @@ function vocalRows(app) {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
     color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
-    removeSelected, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
+    removeSelected, toggleBeat, beatMuted: () => state.beatMute, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,

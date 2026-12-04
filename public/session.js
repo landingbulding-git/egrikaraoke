@@ -270,6 +270,7 @@ function sharedSession(app) {
     remove: row => edit('/rows/' + row, 'DELETE'),
     select: row => edit('/selected', 'PUT', { row }),
     mix: rows => edit('/mix', 'PUT', { rows }),
+    beat: mute => edit('/mix', 'PUT', { rows: [], beat: mute }),
     clips: rows => edit('/clips', 'PUT', { rows }),
     colors: rows => edit('/colors', 'PUT', { rows }),
     markers: markers => edit('/markers', 'PUT', { markers }),

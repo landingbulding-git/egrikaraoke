@@ -198,7 +198,7 @@ function recorder(el, app) {
   // until: where recording was paused. stopped: the song position after that
   let tk = null, until = Infinity, stopped = 0, live = null;
   // the song playing with the vocals: { out, rows: row id -> its volume }. clips: the audio of rows already read
-  let mix = null;
+  let mix = null, backing = null; // backing: the beat's volume while it plays along with rows
   const clips = new Map();
   const stored = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -366,6 +366,14 @@ function recorder(el, app) {
     o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + .07); nodes.push(o);
   }
   const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); const other = tied; tied = null; other?.ended(); };
+  // the beat along with rows, silent while the producer has it muted. A recording always has it
+  const beatVolume = () => app.beatMuted?.() ? 0 : 1;
+  function playBeat(buffer, when, offset, to = ctx.destination) {
+    backing = ctx.createGain();
+    backing.gain.value = beatVolume();
+    backing.connect(to);
+    return play(buffer, when, offset, backing);
+  }
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
   // plays the beat from `position` and captures from there
@@ -492,7 +500,7 @@ function recorder(el, app) {
     const row = arranged(voiced(take), take.rate, take.from, app.regions?.(id));
     from = row.at; t0 = frameAfter(.15);
     const n = play(bufferOf(row.samples, take.rate), t0, 0);
-    play(buffer, t0, from);
+    playBeat(buffer, t0, from);
     n.onended = () => stop();
     set('play', 'A sáv lejátszása');
   }
@@ -515,7 +523,7 @@ function recorder(el, app) {
     const inFile = from - row.at;
     if (inFile >= voice.duration) return stop();
     play(voice, t0, inFile).onended = () => stop();
-    play(buffer, t0, from);
+    playBeat(buffer, t0, from);
     set('play', 'A sáv lejátszása');
   }
 
@@ -615,7 +623,7 @@ function recorder(el, app) {
     m.out = ctx.createDynamicsCompressor();
     Object.entries({ threshold: -2, knee: 0, ratio: 20, attack: .003, release: .1 }).forEach(([k, v]) => { m.out[k].value = v; });
     m.out.connect(ctx.destination);
-    play(buffer, t0, from, m.out).onended = () => stop();
+    playBeat(buffer, t0, from, m.out).onended = () => stop();
     for (const [id, clip] of loaded) join(id, clip, true);
     const missing = wanted.length - loaded.size;
     set('play', missing ? `Lejátszás. ${wanted.length} sávból ${missing} nem töltődött be.` : 'Lejátszás énekkel');
@@ -624,6 +632,7 @@ function recorder(el, app) {
 
   // follows mute, solo and new recordings while the song plays
   function mixChanged() {
+    if (backing) backing.gain.value = beatVolume();
     const m = mix;
     if (!m && ahead) preload();
     if (!m?.out) return;
