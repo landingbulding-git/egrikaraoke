@@ -55,17 +55,26 @@ function alignTake(raw, rate, from, delayMs) {
   return out;
 }
 
-// 24-bit mono WAV
-function encodeWav(samples, rate) {
-  const buf = new ArrayBuffer(44 + samples.length * 3), v = new DataView(buf);
+// how much of a row goes left and right. vol: percent, 100 as recorded. pan: -100 (left) to 100 (right); turning it to
+// one side only takes away from the other, so a row in the middle sounds as it always has
+function sides({ vol = 100, pan = 0 } = {}) {
+  const v = vol / 100;
+  return [v * Math.min(1, 1 - pan / 100), v * Math.min(1, 1 + pan / 100)];
+}
+
+// 24-bit WAV, mono, or stereo when there is a right channel too
+function encodeWav(samples, rate, right) {
+  const channels = right ? [samples, right] : [samples], frame = channels.length * 3, size = samples.length * frame;
+  const buf = new ArrayBuffer(44 + size), v = new DataView(buf);
   const str = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 3, true); str(8, 'WAVEfmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 3, true); v.setUint16(32, 3, true); v.setUint16(34, 24, true);
-  str(36, 'data'); v.setUint32(40, samples.length * 3, true);
-  for (let i = 0, at = 44; i < samples.length; i++, at += 3) {
-    const x = Math.round(Math.max(-1, Math.min(1, samples[i])) * 8388607);
+  str(0, 'RIFF'); v.setUint32(4, 36 + size, true); str(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, channels.length, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * frame, true); v.setUint16(32, frame, true); v.setUint16(34, 24, true);
+  str(36, 'data'); v.setUint32(40, size, true);
+  for (let i = 0, at = 44; i < samples.length; i++) for (const channel of channels) {
+    const x = Math.round(Math.max(-1, Math.min(1, channel[i] || 0)) * 8388607);
     v.setUint8(at, x & 255); v.setUint8(at + 1, x >> 8 & 255); v.setUint8(at + 2, x >> 16 & 255);
+    at += 3;
   }
   return buf;
 }
@@ -186,7 +195,8 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 // and for shared sessions: remoteRecord(), recState(phase,position,secondsUntilStart), changed(), session(), take(take),
 // shared() the session's rows and recordings or null, fetchShared(row)
 // bake(row) rewrites a row whose pieces were moved, before it is recorded into
-// and for playing the vocals: tracks() every recording [{id,v,from,trimmed,regions,audible}], regions(row) what is kept
+// and for playing the vocals: tracks() every recording [{id,v,from,trimmed,regions,audible,vol,pan}], regions(row) what is kept,
+// levels(row) its {vol,pan}
 // el: where the recording controls are: [data-a=mic|rec|cal], .r-mic, .r-meter, .r-phones, .r-delay and .r-status
 function recorder(el, app) {
   const q = s => el.querySelector(s);
@@ -365,7 +375,7 @@ function recorder(el, app) {
     o.frequency.value = 1500; g.gain.setValueAtTime(level, when); g.gain.exponentialRampToValueAtTime(.001, when + .06);
     o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + .07); nodes.push(o);
   }
-  const silence = () => { nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); const other = tied; tied = null; other?.ended(); };
+  const silence = () => { single = null; nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); const other = tied; tied = null; other?.ended(); };
   // the beat along with rows, silent while the producer has it muted. A recording always has it
   const beatVolume = () => app.beatMuted?.() ? 0 : 1;
   function playBeat(buffer, when, offset, to = ctx.destination) {
@@ -373,6 +383,19 @@ function recorder(el, app) {
     backing.gain.value = beatVolume();
     backing.connect(to);
     return play(buffer, when, offset, backing);
+  }
+  // a row's way to the speakers, with its volume and pan. set() follows changes while it plays
+  function strip(to) {
+    const input = ctx.createGain(), left = ctx.createGain(), right = ctx.createGain(), join = ctx.createChannelMerger(2);
+    input.connect(left); input.connect(right);
+    left.connect(join, 0, 0); right.connect(join, 0, 1); join.connect(to);
+    return { input, set(level, audible = true) { const [l, r] = sides(level); left.gain.value = audible ? l : 0; right.gain.value = audible ? r : 0; } };
+  }
+  let single = null; // the row played on its own: { id, strip }
+  function playRow(id, buffer, when, offset) {
+    single = { id, strip: strip(ctx.destination) };
+    single.strip.set(app.levels?.(id));
+    return play(buffer, when, offset, single.strip.input);
   }
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
@@ -499,7 +522,7 @@ function recorder(el, app) {
     app.pause();
     const row = arranged(voiced(take), take.rate, take.from, app.regions?.(id));
     from = row.at; t0 = frameAfter(.15);
-    const n = play(bufferOf(row.samples, take.rate), t0, 0);
+    const n = playRow(id, bufferOf(row.samples, take.rate), t0, 0);
     playBeat(buffer, t0, from);
     n.onended = () => stop();
     set('play', 'A sáv lejátszása');
@@ -522,7 +545,7 @@ function recorder(el, app) {
     from = (entry.regions?.[0]?.[0] ?? entry.from) + Math.max(0, .1 - wait); t0 = frameAfter(Math.max(.1, wait));
     const inFile = from - row.at;
     if (inFile >= voice.duration) return stop();
-    play(voice, t0, inFile).onended = () => stop();
+    playRow(entry.id, voice, t0, inFile).onended = () => stop();
     playBeat(buffer, t0, from);
     set('play', 'A sáv lejátszása');
   }
@@ -582,12 +605,11 @@ function recorder(el, app) {
   // starts a row's audio in step with the song, even when the song is already running
   function join(id, whole, audible) {
     const clip = kept(whole, app.tracks().find(t => t.id === id)?.regions);
-    const volume = ctx.createGain();
-    volume.gain.value = audible ? 1 : 0;
-    volume.connect(mix.out);
+    const row = strip(mix.out);
+    row.set(app.levels?.(id), audible);
     const when = Math.max(t0, ctx.currentTime + .05), offset = from + when - t0 - clip.at;
-    if (offset < clip.buffer.duration) play(clip.buffer, offset < 0 ? when - offset : when, Math.max(0, offset), volume);
-    mix.rows.set(id, volume);
+    if (offset < clip.buffer.duration) play(clip.buffer, offset < 0 ? when - offset : when, Math.max(0, offset), row.input);
+    mix.rows.set(id, row);
   }
 
   // link: ties this playback to the other computer's. start() gives the seconds until both begin, ended() stops the other
@@ -630,14 +652,15 @@ function recorder(el, app) {
     mixChanged(); // something may have been muted while it was loading
   }
 
-  // follows mute, solo and new recordings while the song plays
+  // follows mute, solo, volume, pan and new recordings while the song plays
   function mixChanged() {
+    if (single) single.strip.set(app.levels?.(single.id));
     if (backing) backing.gain.value = beatVolume();
     const m = mix;
     if (!m && ahead) preload();
     if (!m?.out) return;
     const tracks = app.tracks();
-    for (const [id, volume] of m.rows) if (volume) volume.gain.value = tracks.some(t => t.id === id && t.audible) ? 1 : 0;
+    for (const [id, row] of m.rows) if (row) row.set(app.levels?.(id), tracks.some(t => t.id === id && t.audible));
     for (const t of tracks) {
       if (!t.audible || m.rows.has(t.id)) continue;
       m.rows.set(t.id, null); // on its way
@@ -760,14 +783,20 @@ function recorder(el, app) {
   // these rows as one file, as long as the song. Only one row's audio is held at a time
   async function vocalsData(tracks, progress) {
     const song = await loadBeat(); // for the length only: the beat is not part of the file
-    const mixed = mixer(song.length, song.sampleRate);
+    // with every row in the middle the file is mono
+    const wide = tracks.some(t => t.pan);
+    const left = mixer(song.length, song.sampleRate), right = wide ? mixer(song.length, song.sampleRate) : null;
     for (const [i, track] of tracks.entries()) {
       progress(i);
       const clip = await readClip(track);
       const row = arranged(clip.buffer.getChannelData(0), clip.buffer.sampleRate, clip.at, track.regions);
-      mixed.add(row.samples, row.at);
+      const [l, r] = sides(track);
+      left.add(row.samples, row.at, l);
+      right?.add(row.samples, row.at, r);
     }
-    return encodeWav(mixed.finish(), song.sampleRate);
+    if (!right) return encodeWav(left.finish(), song.sampleRate);
+    const loudest = Math.max(left.peak(), right.peak()); // both turned down alike, so the balance stays
+    return encodeWav(left.finish(loudest), song.sampleRate, right.finish(loudest));
   }
   // the preview of a file that came without one
   async function peaksOf(data) {
@@ -893,6 +922,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay };
+if (typeof module !== 'undefined') module.exports = { sides, assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay };
 else window.recorder = recorder;
 }

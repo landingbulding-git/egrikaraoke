@@ -59,7 +59,8 @@ const within = (clips, take) => clips
   .map(([a, b, ...moved]) => [Math.max(a, take.from + (moved[0] || 0)), Math.min(b, take.from + take.length + (moved[0] || 0)), ...moved])
   .filter(([a, b]) => b > a);
 
-// app: { list, search (input), muteAll (button), selectAll (button), undo (button), remove (button, for a piece), card, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
+// app: { list, search (input), muteAll (button), selectAll (button), undo (button), remove (button, for a piece), card,
+// vol, pan (sliders) and volText, panText beside them, if there are any, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
   const { list, search, muteAll, selectAll, undo: undoButton, remove: pieceButton, card, rec, toast } = app;
   let state = { rows: [], selected: null, takes: [], markers: [], beatMute: false }, store = null, live = null;
@@ -126,7 +127,7 @@ function vocalRows(app) {
   }
   const allSelected = () => { const ids = selection(); return shown.length > 1 && shown.every(r => ids.has(r.id)); };
   const allMuted = () => state.rows.length > 0 && state.rows.every(r => r.mute && !r.solo);
-  function render() { renderList(); renderCard(); }
+  function render() { renderList(); renderCard(); renderLevels(); }
   function renderCard() {
     const row = current(), take = row && entry(row.id), kept = row && regions(row.id), empty = kept && !kept.length;
     const label = store?.label || 'Kijelölt sáv';
@@ -533,7 +534,7 @@ function vocalRows(app) {
   // every recording something is kept of, with its file name and whether it is to be heard
   function tracks() {
     const audible = heard(state.rows);
-    return state.rows.map((r, i) => entry(r.id) && { ...track(r.id), file: rowFile(i + 1, r.name), audible: audible(r) })
+    return state.rows.map((r, i) => entry(r.id) && { ...track(r.id), ...levels(r.id), file: rowFile(i + 1, r.name), audible: audible(r) })
       .filter(t => t && (!t.regions || t.regions.length));
   }
 
@@ -541,6 +542,38 @@ function vocalRows(app) {
     if (!store) return toast('Előbb töltsd be a dalszöveget és a zenét');
     set({ ...state, beatMute: !state.beatMute });
     saving('Az alap némítását', () => store.beat(state.beatMute));
+  }
+
+  /* ---------- volume and pan, for the selected rows ---------- */
+  const levels = id => { const r = find(id); return { vol: r?.vol ?? 100, pan: r?.pan ?? 0 }; };
+  const panName = pan => pan ? (pan < 0 ? 'B ' : 'J ') + Math.abs(pan) : 'Közép';
+  function renderLevels() {
+    if (!app.vol) return;
+    const { vol, pan } = levels(state.selected), many = selection().size;
+    app.vol.disabled = app.pan.disabled = !current();
+    app.vol.value = vol; app.pan.value = pan;
+    app.volText.textContent = vol + '%'; app.panText.textContent = panName(pan);
+    app.vol.title = (many > 1 ? `${many} kijelölt sáv hangereje` : 'A kijelölt sáv hangereje') + ' (dupla kattintás: 100%)';
+    app.pan.title = (many > 1 ? `${many} kijelölt sáv panorámája` : 'A kijelölt sáv panorámája') + ' (dupla kattintás: közép)';
+  }
+  // heard at once while a slider moves, and saved when it is let go
+  let touched = new Set();
+  function level(field, value, keep) {
+    if (!store) return;
+    const ids = selection();
+    if (!ids.size) return;
+    ids.forEach(id => touched.add(id));
+    set({ ...state, rows: state.rows.map(r => ids.has(r.id) ? { ...r, [field]: value } : r) });
+    if (!keep) return;
+    const changes = [...touched].filter(find).map(id => ({ id, ...levels(id) }));
+    touched = new Set();
+    saving('A hangerőt', () => store.levels(changes));
+  }
+  for (const [slider, field, rest] of [[app.vol, 'vol', 100], [app.pan, 'pan', 0]]) {
+    if (!slider) continue;
+    slider.addEventListener('input', () => level(field, +slider.value, false));
+    slider.addEventListener('change', () => { level(field, +slider.value, true); slider.blur(); }); // so Space plays again
+    slider.addEventListener('dblclick', () => { level(field, rest, true); slider.blur(); });
   }
 
   /* ---------- search ---------- */
@@ -651,7 +684,7 @@ function vocalRows(app) {
   const localStore = key => ({
     label: 'Kijelölt sáv', playText: 'Lejátszás',
     add: () => persist(key), rename: () => persist(key), select: () => persist(key), mix: () => persist(key), clips: () => persist(key),
-    colors: () => persist(key), markers: () => persist(key), beat: () => persist(key),
+    colors: () => persist(key), markers: () => persist(key), beat: () => persist(key), levels: () => persist(key),
     remove: id => { persist(key); return rec.forget(id); },
     async bake(take, kept, flat) {
       const drawn = await rec.rearrangeLocal(take.id, kept);
@@ -690,7 +723,7 @@ function vocalRows(app) {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
     color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
-    removeSelected, toggleBeat, beatMuted: () => state.beatMute, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
+    removeSelected, levels, level, toggleBeat, beatMuted: () => state.beatMute, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,

@@ -116,9 +116,12 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 .tl-head .sep{width:1px;height:18px;margin:0 5px;background:var(--line)}.tl-head #zo{margin-left:auto}
 #area{display:flex;flex:1;min-height:0}
 #side{display:flex;flex-direction:column;width:clamp(190px,18vw,250px);border-right:1px solid var(--line)}
-.side-beat{display:flex;flex-direction:column;justify-content:center;gap:8px;height:128px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
+.side-beat{display:flex;flex-direction:column;justify-content:center;gap:5px;height:128px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
 .side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
 .side-beat .pill{color:var(--ink)}
+.level{display:flex;align-items:center;gap:7px;height:18px;padding-left:2px;font-size:11px;white-space:nowrap}
+.level span{width:50px}.level input{flex:1;min-width:0;height:14px;margin:0;accent-color:var(--copper);cursor:pointer}.level input:disabled{cursor:default}
+.level output{width:38px;text-align:right;font:400 10.5px "DM Mono",monospace;color:var(--ink)}
 .beat-name{display:flex;align-items:center;gap:10px}#beatMute{min-width:24px;height:22px;border-radius:5px;background:#ffffff0f;color:var(--mut);font-size:11px}#beatMute:hover{color:var(--ink)}#beatMute[aria-pressed=true]{background:#ff8078;color:#2a0705;font-weight:700}
 #rowSearch{width:100%;min-height:30px;padding:0 10px;font:inherit;color:var(--ink);background:#1a1b1e;border:0;border-radius:8px}
 #rowList{position:relative;flex:1;min-height:0;overflow-y:auto;list-style:none;scrollbar-width:thin}#rowList::after{content:"";display:block;flex:none;height:var(--row)}
@@ -312,7 +315,7 @@ body:not(.is-producer) .in-session-only{display:none}
     <button id="zo" title="Kicsinyítés (−)" aria-label="Kicsinyítés">−</button><button id="zi" title="Nagyítás (+)" aria-label="Nagyítás">+</button>
   </div>
   <div id="area">
-    <div id="side"><div class="side-beat"><div><span class="beat-name">Alap<button type="button" id="beatMute" aria-pressed="false" title="Az alap némítása">M</button></span><button class="pill" id="addRow">+ Sáv</button></div><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
+    <div id="side"><div class="side-beat"><div><span class="beat-name">Alap<button type="button" id="beatMute" aria-pressed="false" title="Az alap némítása">M</button></span><button class="pill" id="addRow">+ Sáv</button></div><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"><label class="level"><span>Hangerő</span><input type="range" id="vol" min="0" max="200" step="1" value="100"><output id="volText">100%</output></label><label class="level"><span>Pan</span><input type="range" id="pan" min="-100" max="100" step="1" value="0"><output id="panText">Közép</output></label></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
     <div id="tl" title="Idősáv: kattints az ugráshoz, görgess a nagyításhoz · Sávok: darabot húzva helyezd át (Alt: másolat), üres helyről húzott téglalappal jelölj ki többet · ⌘/Ctrl + görgő: sávmagasság"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
@@ -531,9 +534,9 @@ $('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
 const rec=recorder(document,{needSetup:()=>needSetup(),file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:(row,sung)=>rows.saved(row,sung),regions:row=>rows.regions(row),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
-  bake:row=>rows.bake(row),beatMuted:()=>rows?.beatMuted(),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
+  bake:row=>rows.bake(row),beatMuted:()=>rows?.beatMuted(),levels:row=>rows?.levels(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
   elsewhere:()=>session?.elsewhere(),remoteDelay:ms=>session?.remoteDelay(ms),remoteCalibrate:()=>session?.remoteCalibrate(),measured:text=>session?.measured(text)});
-rows=vocalRows({list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
+rows=vocalRows({vol:$('vol'),pan:$('pan'),volText:$('volText'),panText:$('panText'),list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('beatMute').onclick=e=>{e.currentTarget.blur();rows.toggleBeat()};
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),download,toast});

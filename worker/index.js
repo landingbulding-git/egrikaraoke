@@ -285,6 +285,23 @@ export class Session extends DurableObject {
       await changed();
       return new Response('ok');
     }
+    // the volume of rows in percent (0 to 200) and their place between left and right (-100 to 100)
+    if (path === '/levels' && method === 'PUT') {
+      if (!producer) return fail(403, 'Sávot csak a producer keverhet');
+      const body = await request.json().catch(() => null);
+      if (!Array.isArray(body?.rows)) return fail(400, 'Hiányoznak a sávok');
+      meta = await this.meta();
+      const within = (x, low, high, rest) => (Number.isFinite(x) ? Math.round(Math.min(high, Math.max(low, x))) : rest);
+      for (const change of body.rows) {
+        const found = meta.rows.find((r) => r.id === change?.id);
+        if (!found) continue;
+        const vol = within(change.vol, 0, 200, 100), pan = within(change.pan, -100, 100, 0);
+        if (vol === 100) delete found.vol; else found.vol = vol;
+        if (pan) found.pan = pan; else delete found.pan;
+      }
+      await changed();
+      return new Response('ok');
+    }
     // named places in the song; the whole list is sent each time
     if (path === '/markers' && method === 'PUT') {
       if (!producer) return fail(403, 'Jelölőt csak a producer módosíthat');

@@ -36,17 +36,17 @@ function zipper(now = new Date()) {
 // Adds mono rows into one track that starts where the song starts. frames: the length of the song
 function mixer(frames, rate) {
   let out = new Float32Array(frames);
+  const top = () => { let peak = 0; for (const x of out) if (Math.abs(x) > peak) peak = Math.abs(x); return peak; };
   return {
     // at: the song position where the samples begin, in seconds
-    add(samples, at) {
+    add(samples, at, gain = 1) {
       const start = Math.round(at * rate), end = start + samples.length;
       if (end > out.length) { const longer = new Float32Array(end); longer.set(out); out = longer; }
-      for (let i = 0; i < samples.length; i++) out[start + i] += samples[i];
+      for (let i = 0; i < samples.length; i++) out[start + i] += samples[i] * gain;
     },
+    peak: top,
     // the whole mix is turned down if its loudest point would clip
-    finish() {
-      let peak = 0;
-      for (const x of out) if (Math.abs(x) > peak) peak = Math.abs(x);
+    finish(peak = top()) {
       if (peak > LOUDEST) for (let i = 0; i < out.length; i++) out[i] *= LOUDEST / peak;
       return out;
     },
