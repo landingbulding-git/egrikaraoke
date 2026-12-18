@@ -5,6 +5,7 @@ const TAIL = .6, MAXDELAY = 600;
 const START = .1; // seconds from pressing record to the beat
 const CLICKS = 6, EVERY = .7, QUIET = .3; // delay measurement
 const BINS = 50; // points per second in the drawn voice waveform
+const KEEP_SENT = 864e5; // a recording that has been uploaded stays in this browser for a day, as a copy
 const RATE = 48000; // fixed: some computers run at 192 kHz, which makes the vocal too big to upload
 
 // chunks: [{frame,data}] as captured. Returns the audio from startFrame on; dropped blocks stay silent.
@@ -152,6 +153,10 @@ function transplanted(own, parts, rate) {
   for (const [index, audio] of placed) samples.set(audio, index);
   return { samples, from, clips };
 }
+
+// the stored recordings of sessions that are on the server and have not changed for a day. They are only a copy then:
+// the session's file is fetched again when the row is needed. Recordings not uploaded yet are never listed
+const stale = (infos, now) => infos.filter(i => i.session && i.sent && now - i.v > KEEP_SENT);
 
 // samples start QUIET seconds before the first click. Returns the delay in ms, or null if the clicks weren't heard reliably.
 function measureDelay(samples, rate) {
@@ -798,6 +803,10 @@ function recorder(el, app) {
     const loudest = Math.max(left.peak(), right.peak()); // both turned down alike, so the balance stays
     return encodeWav(left.finish(loudest), song.sampleRate, right.finish(loudest));
   }
+  // frees the room taken by copies that are only copies
+  async function tidy() {
+    for (const i of stale(await tx('info', 'readonly', s => s.getAll()), Date.now())) await forget(i.id);
+  }
   // the preview of a file that came without one
   async function peaksOf(data) {
     const file = await (await audio()).decodeAudioData(data);
@@ -844,7 +853,7 @@ function recorder(el, app) {
   })();
 
   return {
-    open, stop, rowChanged, mixChanged, infos, forget, rearrange, rearrangeLocal, transplant, transplantLocal, rowData, vocalsData, peaksOf, load: get,
+    open, stop, rowChanged, mixChanged, infos, forget, tidy, rearrange, rearrangeLocal, transplant, transplantLocal, rowData, vocalsData, peaksOf, load: get,
     // plays the song with the vocals, or pauses it
     mix: link => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => playMix(link)); },
     mixing: () => !!mix,
@@ -922,6 +931,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { sides, assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay };
+if (typeof module !== 'undefined') module.exports = { sides, assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay, stale };
 else window.recorder = recorder;
 }

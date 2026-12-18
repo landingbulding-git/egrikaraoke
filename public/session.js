@@ -376,6 +376,7 @@ function sharedSession(app) {
     // recordings that didn't get through last time
     for (const row of await rec.pending(id).catch(() => [])) if (!queue.has(row)) queue.set(row, {});
     pump();
+    rec.tidy().catch(() => {}); // old copies of uploaded recordings, from this and earlier sessions
   }
 
   const actions = {
