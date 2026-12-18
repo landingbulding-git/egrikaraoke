@@ -333,8 +333,9 @@ function sharedSession(app) {
       app.setData(s.lyrics, s.name);
     }
     if (s.beat) {
-      const blob = await (await api('/beat')).blob(), old = app.file();
-      if (!old || old.name !== s.beat.name || old.size !== blob.size) await app.loadAudio(new File([blob], s.beat.name, { type: s.beat.type }));
+      // read into memory: a blob response is written to disk first, which fails when the disk is nearly full
+      const data = await (await api('/beat')).arrayBuffer(), old = app.file();
+      if (!old || old.name !== s.beat.name || old.size !== data.byteLength) await app.loadAudio(new File([data], s.beat.name, { type: s.beat.type }));
       if (s.producer && !s.duration) sendDuration();
     }
   }
