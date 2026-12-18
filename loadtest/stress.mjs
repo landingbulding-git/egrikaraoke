@@ -66,7 +66,7 @@ try {
     await api('/takes/' + row, { method: 'PUT', headers: { 'content-type': 'audio/wav', 'x-from': 0, 'x-length': seconds * FILL, 'x-sung': JSON.stringify([[0, seconds * FILL]]) }, body: take });
     lag.push((performance.now() - t) / 1000);
   }));
-  console.log(`  slowest single upload ${Math.max(...lag).toFixed(1)} s`);
+  lag.sort((a, b) => a - b); console.log(`  per take: median ${lag[lag.length >> 1].toFixed(1)} s, slowest ${lag.at(-1).toFixed(1)} s`);
 
   // half the rows are cut into pieces, as after editing
   await timed('cut half the rows', () => api('/clips', json({ rows: ids.filter((_, i) => i % 2).map(row => ({ id: row, clips: Array.from({ length: 20 }, (_, k) => [k * seconds / 20, (k + .8) * seconds / 20]) })) })));
@@ -81,7 +81,7 @@ try {
 
   let got = 0;
   await timed(`open the session: fetch ${ROWS} takes + previews`, () => pool(ids, async row => {
-    got += (await (await api('/takes/' + row)).arrayBuffer()).byteLength;
+    const size = (await (await api('/takes/' + row)).arrayBuffer()).byteLength; got += size;
     await (await api(`/takes/${row}/peaks`)).text();
   }));
   console.log(`  downloaded ${mb(got)}`);
