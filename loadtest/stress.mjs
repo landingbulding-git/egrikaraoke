@@ -86,6 +86,14 @@ try {
   }));
   console.log(`  downloaded ${mb(got)}`);
 
+  // the beat as Chrome asks for it: the page reads it first thing when a session opens
+  for (const encoding of ['gzip, deflate, br, zstd', 'identity']) {
+    try {
+      const res = await api('/beat', { headers: { 'accept-encoding': encoding } }), bytes = (await res.arrayBuffer()).byteLength;
+      console.log(`beat with accept-encoding "${encoding}": status ${res.status}, content-encoding ${res.headers.get('content-encoding')}, content-length ${res.headers.get('content-length')}, received ${bytes}`);
+    } catch (e) { console.log(`beat with accept-encoding "${encoding}" FAILED: ${e.message} ${e.cause?.message || ''}`); }
+  }
+
   try {
     const ws = new WebSocket(URL_.replace(/^http/, 'ws') + `/api/sessions/${id}/ws`, { headers: { cookie } });
     const trips = [];
