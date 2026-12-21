@@ -63,7 +63,8 @@ const within = (clips, take) => clips
 // vol, pan (sliders) and volText, panText beside them, if there are any, rec, toast, download(name,data,type), locked(), session() the session id or null, redraw() }
 function vocalRows(app) {
   const { list, search, muteAll, selectAll, undo: undoButton, remove: pieceButton, card, rec, toast } = app;
-  let state = { rows: [], selected: null, takes: [], markers: [], beatMute: false }, store = null, live = null;
+  let state = { rows: [], selected: null, takes: [], markers: [], beatMute: false, beatVol: 100, beatPan: 0 }, store = null, live = null;
+  let beatPicked = false; // the sliders are for the beat, not for the selected rows
   let shown = [], fetching = 0; // shown: the rows that match the search
   const marked = new Set(), history = []; // marked: rows selected besides the one that records. history: edits to undo
   const previews = new Map(); // row id -> { v: version drawn, data, loading }
@@ -152,7 +153,7 @@ function vocalRows(app) {
   const shownRecording = () => state.selected + ':' + entry(state.selected)?.v;
   function set(next) {
     const before = state.selected, recording = shownRecording();
-    state = { rows: next.rows || [], selected: next.selected ?? null, takes: next.takes || [], markers: next.markers || [], beatMute: !!next.beatMute };
+    state = { rows: next.rows || [], selected: next.selected ?? null, takes: next.takes || [], markers: next.markers || [], beatMute: !!next.beatMute, beatVol: next.beatVol ?? 100, beatPan: next.beatPan ?? 0 };
     if (!current()) state.selected = state.rows[0]?.id ?? null;
     for (const id of previews.keys()) if (!state.rows.some(r => r.id === id)) previews.delete(id);
     for (const id of marked) if (id === state.selected || !find(id)) marked.delete(id);
@@ -240,6 +241,7 @@ function vocalRows(app) {
   const remove = id => removeRows(new Set([id]));
   const removeSelected = () => removeRows(selection());
   function select(id) {
+    unpickBeat();
     if (id === state.selected || !allowed()) return;
     set({ ...state, selected: id });
     run(() => store.select(id));
@@ -254,6 +256,7 @@ function vocalRows(app) {
   }
   // a click on a row: with Ctrl or ⌘ it joins or leaves the selection, with Shift everything up to it joins
   function pick(id, e) {
+    unpickBeat();
     if (sel) { sel = null; refresh(); }
     if (e.shiftKey) {
       const a = shown.findIndex(r => r.id === state.selected), b = shown.findIndex(r => r.id === id);
@@ -547,20 +550,31 @@ function vocalRows(app) {
 
   /* ---------- volume and pan, for the selected rows ---------- */
   const levels = id => { const r = find(id); return { vol: r?.vol ?? 100, pan: r?.pan ?? 0 }; };
+  const beatLevels = () => ({ vol: state.beatVol, pan: state.beatPan });
+  // a click on the beat makes the sliders its own, until a row is clicked again
+  function pickBeat() { if (store && !beatPicked) { beatPicked = true; renderLevels(); } }
+  function unpickBeat() { if (beatPicked) { beatPicked = false; renderLevels(); } }
+  app.beatBox?.addEventListener('click', e => { if (!e.target.closest('button,input,label')) pickBeat(); });
   const panName = pan => pan ? (pan < 0 ? 'B ' : 'J ') + Math.abs(pan) : 'Közép';
   function renderLevels() {
     if (!app.vol) return;
-    const { vol, pan } = levels(state.selected), many = selection().size;
-    app.vol.disabled = app.pan.disabled = !current();
+    const { vol, pan } = beatPicked ? beatLevels() : levels(state.selected), many = beatPicked ? 1 : selection().size;
+    app.vol.disabled = app.pan.disabled = beatPicked ? !store : !current();
+    app.beatBox?.classList.toggle('picked', beatPicked);
     app.vol.value = vol; app.pan.value = pan;
     app.volText.textContent = vol + '%'; app.panText.textContent = panName(pan);
-    app.vol.title = (many > 1 ? `${many} kijelölt sáv hangereje` : 'A kijelölt sáv hangereje') + ' (dupla kattintás: 100%)';
-    app.pan.title = (many > 1 ? `${many} kijelölt sáv panorámája` : 'A kijelölt sáv panorámája') + ' (dupla kattintás: közép)';
+    app.vol.title = (beatPicked ? 'Az alap hangereje' : many > 1 ? `${many} kijelölt sáv hangereje` : 'A kijelölt sáv hangereje') + ' (dupla kattintás: 100%)';
+    app.pan.title = (beatPicked ? 'Az alap panorámája' : many > 1 ? `${many} kijelölt sáv panorámája` : 'A kijelölt sáv panorámája') + ' (dupla kattintás: közép)';
   }
   // heard at once while a slider moves, and saved when it is let go
   let touched = new Set();
   function level(field, value, keep) {
     if (!store) return;
+    if (beatPicked) {
+      set({ ...state, [field === 'vol' ? 'beatVol' : 'beatPan']: value });
+      if (keep) saving('A hangerőt', () => store.beatLevels(beatLevels()));
+      return;
+    }
     const ids = selection();
     if (!ids.size) return;
     ids.forEach(id => touched.add(id));
@@ -681,11 +695,11 @@ function vocalRows(app) {
   });
 
   /* ---------- rows kept in this browser, outside a session ---------- */
-  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected, markers: state.markers, beatMute: state.beatMute })); } catch (e) { toast('A böngésző nem tudta tárolni a sávokat'); } };
+  const persist = key => { try { localStorage.setItem(key, JSON.stringify({ rows: state.rows, selected: state.selected, markers: state.markers, beatMute: state.beatMute, beatVol: state.beatVol, beatPan: state.beatPan })); } catch (e) { toast('A böngésző nem tudta tárolni a sávokat'); } };
   const localStore = key => ({
     label: 'Kijelölt sáv', playText: 'Lejátszás',
     add: () => persist(key), rename: () => persist(key), select: () => persist(key), mix: () => persist(key), clips: () => persist(key),
-    colors: () => persist(key), markers: () => persist(key), beat: () => persist(key), levels: () => persist(key),
+    colors: () => persist(key), markers: () => persist(key), beat: () => persist(key), levels: () => persist(key), beatLevels: () => persist(key),
     remove: id => { persist(key); return rec.forget(id); },
     async bake(take, kept, flat) {
       const drawn = await rec.rearrangeLocal(take.id, kept);
@@ -724,14 +738,14 @@ function vocalRows(app) {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
     color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
-    removeSelected, levels, level, toggleBeat, beatMuted: () => state.beatMute, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
+    removeSelected, levels, level, beatLevels, pickBeat, toggleBeat, beatMuted: () => state.beatMute, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,
     // the rows in view order, narrowed by the search
     list: () => shown,
     selected: () => state.selected,
-    use: next => { store = next; previews.clear(); marked.clear(); history.length = 0; sel = sung = null; refresh(); },
+    use: next => { store = next; beatPicked = false; previews.clear(); marked.clear(); history.length = 0; sel = sung = null; refresh(); },
     openLocal: () => run(openLocal),
     // a recording was saved on this computer. sung: the stretch just recorded, if it was recorded
     saved: (id, sung) => {

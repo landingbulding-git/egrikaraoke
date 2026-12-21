@@ -390,13 +390,27 @@ function recorder(el, app) {
     o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + .07); nodes.push(o);
   }
   const silence = () => { single = null; nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; heard?.disconnect(); heard = null; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); const other = tied; tied = null; other?.ended(); };
+  // the beat's way to the speakers: volume, and pan that keeps its stereo. set() follows changes while it plays
+  function beatStrip(to) {
+    const input = ctx.createGain(), side = ctx.createStereoPanner();
+    input.connect(side); side.connect(to);
+    return { input, set({ vol = 100, pan = 0 } = {}, audible = true) { input.gain.value = audible ? vol / 100 : 0; side.pan.value = pan / 100; } };
+  }
   // the beat along with rows, silent while the producer has it muted. A recording always has it
-  const beatVolume = () => app.beatMuted?.() ? 0 : 1;
   function playBeat(buffer, when, offset, to = ctx.destination) {
-    backing = ctx.createGain();
-    backing.gain.value = beatVolume();
-    backing.connect(to);
-    return play(buffer, when, offset, backing);
+    backing = beatStrip(to);
+    backing.set(app.beatLevels?.(), !app.beatMuted?.());
+    return play(buffer, when, offset, backing.input);
+  }
+  // the beat's <audio> element played through the audio context, which gives it the volume and pan. Only done once they are
+  // first changed. false while the context is not running yet: it is tried again
+  let linked = null;
+  async function beatOutput(el, level) {
+    await audio();
+    if (ctx.state !== 'running') return false;
+    if (!linked) { linked = beatStrip(ctx.destination); ctx.createMediaElementSource(el).connect(linked.input); }
+    linked.set(level, true);
+    return true;
   }
   // a row's way to the speakers, with its volume and pan. set() follows changes while it plays
   function strip(to) {
@@ -439,7 +453,9 @@ function recorder(el, app) {
     from = position; until = Infinity; live = null;
     t0 = frameAfter(START); // in a session the producer's computer catches up with it
     capture = [];
-    play(buffer, t0, from).onended = () => pause();
+    const beatOut = beatStrip(ctx.destination);
+    beatOut.set(app.beatLevels?.(), true); // muting the beat does not apply to a recording
+    play(buffer, t0, from, beatOut.input).onended = () => pause();
     if (along.length) {
       heard = limiter();
       for (const [id, clip] of along) {
@@ -696,7 +712,7 @@ function recorder(el, app) {
   // follows mute, solo, volume, pan and new recordings while the song plays
   function mixChanged() {
     if (single) single.strip.set(app.levels?.(single.id));
-    if (backing) backing.gain.value = beatVolume();
+    if (backing) backing.set(app.beatLevels?.(), !app.beatMuted?.());
     const m = mix;
     if (!m && ahead) preload();
     if (!m?.out) return;
@@ -895,7 +911,7 @@ function recorder(el, app) {
     mixing: () => !!mix,
     listen: id => { if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => listen(id)); },
     listenShared: (...a) => listenShared(...a).catch(fail),
-    preload, warm,
+    preload, warm, beatOutput,
     // the singer's computer fetches the selected row's recording before it is asked to record into it
     prepare: id => fetchAhead(id),
     song: () => song,

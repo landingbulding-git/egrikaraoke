@@ -119,6 +119,7 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 .side-beat{display:flex;flex-direction:column;justify-content:center;gap:5px;height:128px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
 .side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
 .side-beat .pill{color:var(--ink)}
+.side-beat.picked{background:#e8955c17;box-shadow:inset 2px 0 0 var(--copper)}
 .level{display:flex;align-items:center;gap:7px;height:18px;padding-left:2px;font-size:11px;white-space:nowrap}
 .level span{width:50px}.level input{flex:1;min-width:0;height:14px;margin:0;accent-color:var(--copper);cursor:pointer}.level input:disabled{cursor:default}
 .level output{width:38px;text-align:right;font:400 10.5px "DM Mono",monospace;color:var(--ink)}
@@ -488,7 +489,8 @@ tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect(),y=e.cli
     seek(e);
     return follow(seek,()=>again?rec.mix():session?.seek());
   }
-  if(y<=BEAT)return rows.letGo();
+  // a click on the beat's wave makes the sliders its own
+  if(y<=BEAT){if(y>LANE)rows.pickBeat();return rows.letGo()}
   const row=rowUnder(y); // none below the last row
   if(e.ctrlKey||e.metaKey||e.shiftKey)return row&&rows.point(row.id,e);
   const t=timeAt(e.clientX),first=rowAt(y),pressed=y-BEAT+rowList.scrollTop,left=tl.scrollLeft,copy=e.altKey,inside=!!row&&rows.holds(row.id,t);
@@ -534,9 +536,9 @@ $('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
 const rec=recorder(document,{needSetup:()=>needSetup(),file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:(row,sung)=>rows.saved(row,sung),regions:row=>rows.regions(row),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
-  bake:row=>rows.bake(row),beatMuted:()=>rows?.beatMuted(),levels:row=>rows?.levels(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
+  bake:row=>rows.bake(row),beatMuted:()=>rows?.beatMuted(),beatLevels:()=>rows?.beatLevels(),levels:row=>rows?.levels(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
   elsewhere:()=>session?.elsewhere(),remoteDelay:ms=>session?.remoteDelay(ms),remoteCalibrate:()=>session?.remoteCalibrate(),measured:text=>session?.measured(text)});
-rows=vocalRows({vol:$('vol'),pan:$('pan'),volText:$('volText'),panText:$('panText'),list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
+rows=vocalRows({beatBox:document.querySelector('.side-beat'),vol:$('vol'),pan:$('pan'),volText:$('volText'),panText:$('panText'),list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('beatMute').onclick=e=>{e.currentTarget.blur();rows.toggleBeat()};
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 // the beat as it was loaded, for the ZIP of rows
@@ -657,10 +659,13 @@ $('sJ').onclick=()=>saveFile((name||'dalszöveg')+'.words.json',JSON.stringify(t
 $('sS').onclick=()=>saveFile((name||'dalszöveg')+'.synced.srt',toSrt(),'text/plain');
 
 /* ---------- loop ---------- */
-let shownT=-1;
+let shownT=-1,beatKey='100:0';
 const put=(id,text)=>{const e=$(id);if(e.textContent!==text)e.textContent=text};
 (function loop(){const t=now(),song=name||audioFile?.name.replace(/\.[^.]+$/,'')||'',row=rows.current()?.name;
-  au.muted=rows.beatMuted();$('beatMute').setAttribute('aria-pressed',au.muted);
+  au.muted=rows.beatMuted();
+  const level=rows.beatLevels(),key=level.vol+':'+level.pan;
+  // the beat's own volume and pan: its player is run through the audio context once they are first changed
+  if(key!==beatKey){beatKey=key;rec.beatOutput(au,level).then(ok=>{if(!ok)setTimeout(()=>beatKey='',1000)}).catch(()=>setTimeout(()=>beatKey='',1000))}$('beatMute').setAttribute('aria-pressed',au.muted);
   put('clockNow',fmt(t));put('clockDur',dur?'/ '+fmt(dur):'');$('ph').style.left=X(t)+'px';
   drawKara(D.words,lineOf,t);drawMini(D.words,lineOf,t);
   const seek=$('kSeek');seek.max=dur||total();if(document.activeElement!==seek)seek.value=t;seek.style.setProperty('--p',(100*seek.value/seek.max||0)+'%');

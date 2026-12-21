@@ -140,7 +140,7 @@ export class Session extends DurableObject {
     const prefix = id + '/';
     const save = () => store.put('meta', meta);
     const tooBig = () => !(Number(h.get('content-length')) > 0 && Number(h.get('content-length')) <= MAXFILE);
-    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes, markers: meta.markers || [], beatMute: !!meta.beatMute });
+    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes, markers: meta.markers || [], beatMute: !!meta.beatMute, beatVol: meta.beatVol ?? 100, beatPan: meta.beatPan ?? 0 });
     const info = () => ({ name: meta.name, beat: meta.beat, duration: meta.duration, ...rows(), producer, key: producer ? meta.key : undefined });
     const stored = async () => {
       const objects = [];
@@ -292,6 +292,12 @@ export class Session extends DurableObject {
       if (!Array.isArray(body?.rows)) return fail(400, 'Hiányoznak a sávok');
       meta = await this.meta();
       const within = (x, low, high, rest) => (Number.isFinite(x) ? Math.round(Math.min(high, Math.max(low, x))) : rest);
+      // the beat has the same two, kept beside the rows
+      if (body.beat && typeof body.beat === 'object') {
+        const vol = within(body.beat.vol, 0, 200, 100), pan = within(body.beat.pan, -100, 100, 0);
+        if (vol === 100) delete meta.beatVol; else meta.beatVol = vol;
+        if (pan) meta.beatPan = pan; else delete meta.beatPan;
+      }
       for (const change of body.rows) {
         const found = meta.rows.find((r) => r.id === change?.id);
         if (!found) continue;
