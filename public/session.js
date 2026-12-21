@@ -247,7 +247,7 @@ function sharedSession(app) {
     else if (m.type === 'mixload' && !producer) {
       // a measurement, say, is not interrupted
       if (rec.holding() && !rec.mixing()) return send({ type: 'mixready', n: m.n, busy: true });
-      rec.stop(); halt(m.pos); rec.mix(duetLink(m.n));
+      rec.stop(); halt(m.pos); rec.mix(duetLink(m.n), { rows: m.rows !== false });
     }
     else if (m.type === 'record' && !producer) { cancel(); rec.record(m.pos, m.row).then(report); }
   }
@@ -452,10 +452,10 @@ function sharedSession(app) {
     // the vocals are about to be wanted: both computers read them in advance
     warm() { ahead = true; if (joined && producer) send({ type: 'warm' }); },
     // called as the producer starts the song with the vocals: the singer's computer plays it too. null when it can't
-    together() {
+    together({ rows = true } = {}) {
       if (!shared() || !producer || !peers.singer) return null;
       const link = duetLink(Date.now());
-      send({ type: 'mixload', n: link.n, pos: au.currentTime });
+      send({ type: 'mixload', n: link.n, pos: au.currentTime, rows });
       return link;
     },
     seek() {

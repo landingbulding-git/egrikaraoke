@@ -77,6 +77,7 @@ function vocalRows(app) {
   let height = ROW_HEIGHT;
   try { height = Math.min(HIGHEST, Math.max(LOWEST, +localStorage.getItem('karaoke-row-height') || ROW_HEIGHT)); } catch (e) {}
   list.style.setProperty('--row', height + 'px');
+  app.extraList?.style.setProperty('--row', height + 'px');
 
   const current = () => state.rows.find(r => r.id === state.selected);
   const entry = id => state.takes.find(t => t.id === id);
@@ -468,6 +469,7 @@ function vocalRows(app) {
   function zoomRows(factor) {
     height = Math.min(HIGHEST, Math.max(LOWEST, Math.round(height * factor)));
     list.style.setProperty('--row', height + 'px');
+    app.extraList?.style.setProperty('--row', height + 'px');
     try { localStorage.setItem('karaoke-row-height', height); } catch (e) {}
     app.redraw();
   }
@@ -778,7 +780,7 @@ function vocalRows(app) {
     current, saveSelected, entry, track, regions, set, add, select, step, peaks, clearSearch, toggleAll, tracks,
     point, toggleSelectAll, clearSelection, edit, undo, pieceAt, view, taken, holds, selectPiece, selectRange, grab, letGo, removePiece, moved, bake,
     color, colorOf, mark, renameMarker, removeMarker, markers: () => state.markers, takes: () => state.takes,
-    removeSelected, levels, level, beatLevels, pickBeat, extras: () => state.extras.map(x => ({ ...x, ...extraLevels(x.id) })), toggleBeat, beatMuted: () => state.beatMute, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
+    removeSelected, levels, level, beatLevels, pickBeat, pickExtra, extraPicked: () => extraPicked, extras: () => state.extras.map(x => ({ ...x, ...extraLevels(x.id) })), toggleBeat, beatMuted: () => state.beatMute, picked: () => !!sel, ghost: () => ghost || [], placing: () => placing, done, zoomRows, rowHeight: () => height,
     isSelected: id => selection().has(id),
     audible: id => { const r = state.rows.find(x => x.id === id); return !!r && heard(state.rows)(r); },
     all: () => state.rows,
