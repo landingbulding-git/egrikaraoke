@@ -53,7 +53,7 @@ function mixer(frames, rate) {
   };
 }
 
-// app: { rows, rec, name() of the song, download(name,data,type), toast }
+// app: { rows, rec, name() of the song, beats() [{name,data}] the beats to go with the rows, download(name,data,type), toast }
 function downloads(app) {
   let working = false;
   async function run(job) {
@@ -70,6 +70,11 @@ function downloads(app) {
       const tracks = app.rows.tracks();
       if (!tracks.length) throw Error('Még nincs felvétel');
       const zip = zipper();
+      // the beat or beats go in first, as they were uploaded
+      for (const beat of await app.beats()) {
+        try { await zip.add(beat.name, beat.data); }
+        catch (e) { throw Error(`„${beat.name}” nem került be: ${e.message}`); }
+      }
       for (const [i, track] of tracks.entries()) {
         naming(i, tracks);
         try { await zip.add(track.file, await app.rec.rowData(track)); }

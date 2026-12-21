@@ -287,7 +287,8 @@ function vocalRows(app) {
   function edit(kind, at) {
     if (!allowed()) return;
     const changes = [];
-    for (const id of selection()) {
+    // the rows selected in the list, and those with pieces selected on the waveforms
+    for (const id of new Set([...selection(), ...chosenRows().map(g => g.id)])) {
       const take = entry(id);
       if (!take) continue;
       const clips = edited(regions(id) || [[take.from, take.from + take.length]], kind, at);

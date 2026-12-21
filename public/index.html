@@ -149,7 +149,7 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 .full #stage{display:none}.full #mini{display:flex}.full #panel{flex:1 1 0}
 
 /* the singer's screen, and what belongs to one side only */
-.is-singer :is(.producer-side,.tabs,#views,#grip,#panel,.rail,#keys,#mini){display:none!important}
+.is-singer :is(.producer-side,.tabs,#views,#grip,#panel,.rail,#keys,#mini,#kSeek,.transport){display:none!important}
 .is-singer #stage{display:block}
 .is-singer #kara{padding:100px 20px;gap:14px}
 .is-singer :is(#cardRow,#cardLyrics){display:none}
@@ -539,7 +539,9 @@ const rec=recorder(document,{needSetup:()=>needSetup(),file:()=>audioFile,positi
 rows=vocalRows({vol:$('vol'),pan:$('pan'),volText:$('volText'),panText:$('panText'),list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('beatMute').onclick=e=>{e.currentTarget.blur();rows.toggleBeat()};
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
-const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),download,toast});
+// the beat as it was loaded, for the ZIP of rows
+const beats=async()=>audioFile?[{name:'000 Alap - '+audioFile.name,data:await audioFile.arrayBuffer()}]:[];
+const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),beats,download,toast});
 $('dlRows').onclick=exporting.allRows;$('dlVocals').onclick=exporting.vocals;
 $('muteAll').onclick=e=>{e.target.blur();rows.toggleAll()};
 // edits happen at the playhead. Anything that is playing from the rows stops there first
@@ -589,6 +591,8 @@ addEventListener('keydown',e=>{if(dashing()||e.target.matches('input,select,text
     const kind={q:'left',s:'split',w:'right'}[letter];
     if(kind&&!command&&!e.altKey){e.preventDefault();return edit(kind)}
   }
+  // the singer has no say over the song: the producer plays, pauses and moves it
+  if(session?.singer())return;
   if(k===' '){e.preventDefault();playPause()}
   else if(e.shiftKey&&letter==='b'&&!command){e.preventDefault();jump(0)}
   else if(k==='Escape'){if(rec.busy()){if(!(session?.singer()&&rec.holding()))rec.stop()}else{rows.clearSearch();rows.clearSelection()}}
