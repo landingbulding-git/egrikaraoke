@@ -116,9 +116,10 @@ svg.solid{fill:currentColor;stroke-width:1.2}
 .tl-head .sep{width:1px;height:18px;margin:0 5px;background:var(--line)}.tl-head #zo{margin-left:auto}
 #area{display:flex;flex:1;min-height:0}
 #side{display:flex;flex-direction:column;width:clamp(190px,18vw,250px);border-right:1px solid var(--line)}
-.side-beat{display:flex;flex-direction:column;justify-content:center;gap:5px;height:128px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
+.side-beat{display:flex;flex-direction:column;justify-content:center;gap:5px;height:150px;flex-shrink:0;padding:0 10px;border-bottom:1px solid var(--line);color:var(--mut)}
 .side-beat div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:2px}
 .side-beat .pill{color:var(--ink)}
+#extraList{display:flex;gap:4px;overflow-x:auto;margin:0;padding:0;list-style:none}#extraList li{display:flex;align-items:center;gap:2px;flex:none;max-width:130px;padding:1px 4px;border-radius:5px;background:#ffffff0f;cursor:pointer;font-size:11px}#extraList li.on{outline:1px solid var(--copper)}#extraList li.quiet span{opacity:.4}#extraList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#extraList button{background:none;color:var(--mut);font-size:11px;padding:0 2px}#extraList button:hover{color:var(--ink)}#extraList button[aria-pressed=true]{color:var(--copper)}
 .side-beat.picked{background:#e8955c17;box-shadow:inset 2px 0 0 var(--copper)}
 .level{display:flex;align-items:center;gap:7px;height:18px;padding-left:2px;font-size:11px;white-space:nowrap}
 .level span{width:50px}.level input{flex:1;min-width:0;height:14px;margin:0;accent-color:var(--copper);cursor:pointer}.level input:disabled{cursor:default}
@@ -316,7 +317,7 @@ body:not(.is-producer) .in-session-only{display:none}
     <button id="zo" title="Kicsinyítés (−)" aria-label="Kicsinyítés">−</button><button id="zi" title="Nagyítás (+)" aria-label="Nagyítás">+</button>
   </div>
   <div id="area">
-    <div id="side"><div class="side-beat"><div><span class="beat-name">Alap<button type="button" id="beatMute" aria-pressed="false" title="Az alap némítása">M</button></span><button class="pill" id="addRow">+ Sáv</button></div><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"><label class="level"><span>Hangerő</span><input type="range" id="vol" min="0" max="200" step="1" value="100"><output id="volText">100%</output></label><label class="level"><span>Pan</span><input type="range" id="pan" min="-100" max="100" step="1" value="0"><output id="panText">Közép</output></label></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
+    <div id="side"><div class="side-beat"><div><span class="beat-name">Alap<button type="button" id="beatMute" aria-pressed="false" title="Az alap némítása">M</button><button type="button" id="addExtra" class="producer-side" title="Másik hangfájl az alaphoz, például egy halk éneklt változat">+</button><input type="file" id="fE" accept="audio/*" hidden></span><button class="pill" id="addRow">+ Sáv</button></div><ul id="extraList" aria-label="További hangfájlok az alaphoz"></ul><input id="rowSearch" type="search" placeholder="Sávok keresése" aria-label="Sávok keresése név szerint" autocomplete="off"><label class="level"><span>Hangerő</span><input type="range" id="vol" min="0" max="200" step="1" value="100"><output id="volText">100%</output></label><label class="level"><span>Pan</span><input type="range" id="pan" min="-100" max="100" step="1" value="0"><output id="panText">Közép</output></label></div><ul id="rowList" aria-label="Éneksávok"></ul></div>
     <div id="tl" title="Idősáv: kattints az ugráshoz, görgess a nagyításhoz · Sávok: darabot húzva helyezd át (Alt: másolat), üres helyről húzott téglalappal jelölj ki többet · ⌘/Ctrl + görgő: sávmagasság"><div id="inner"><canvas id="wave"></canvas><div id="ph"></div></div></div>
   </div>
 </div>
@@ -379,7 +380,7 @@ document.addEventListener('drop',e=>{e.preventDefault();if(session?.singer()||da
 const X=t=>t*pps;
 const total=()=>Math.max(dur,(D.words.length?D.words.at(-1).e:0)+5,30);
 function build(){inner.style.width=X(total())+'px';drawWave()}
-const RULER=32,LANE=50,BEAT=128; // the time bar, down to LANE the markers, and the beat: all stay on top while the rows scroll
+const RULER=32,LANE=50,BEAT=150; // the time bar, down to LANE the markers, and the beat: all stay on top while the rows scroll
 const FLAG='#ffd36b';
 let flags=[]; // where the markers' flags were drawn: {id,t,from,to}
 const VOICE='#c98a62',CHOSEN='#ffb783',MUTED='#6b564a';
@@ -398,6 +399,8 @@ function drawWave(){const cv=$('wave'),W=tl.clientWidth,H=tl.clientHeight,dpr=de
     c.fillStyle='#ffffff3d';c.fillRect(x,RULER-11,1,10);for(let k=1;k<5;k++)c.fillRect(X(s+k*stepS/5)-sl,RULER-6,1,5);
     c.fillStyle='#a2a3a9';c.fillText(fmt(s).replace(/\.00$/,''),x+5,15)}
   if(peaks&&dur){const per=peaks.length/dur;c.fillStyle='#5fa7a5';bars(c,sl,W,0,dur,(LANE+BEAT)/2,34,(a,b)=>loudest(peaks,a*per,b*per))}
+  // the other files of the beat, over it in another colour
+  if(rows)for(const x of rows.extras()){const w=rec.layerWave(x);if(w){const per=200;c.fillStyle=x.mute?'#ffffff22':'#c58fd4aa';bars(c,sl,W,0,w.duration,(LANE+BEAT)/2,22,(a,b)=>loudest(w.v,a*per,b*per))}}
   c.fillStyle='#ffffff14';c.fillRect(0,BEAT-1,W,1);
   if(!rows)return;
   // only the rows in view are drawn: 50 values a second, 0-99
@@ -536,13 +539,17 @@ $('kSeek').oninput=e=>{if(!locked())au.currentTime=+e.target.value};
 const rec=recorder(document,{needSetup:()=>needSetup(),file:()=>audioFile,position:()=>au.currentTime||0,pause:()=>au.pause(),seek:t=>au.currentTime=t,toast,download:(n,d,t)=>download(n,d,t),
   row:()=>rows?.selected(),vocal:(row,first,v)=>{rows.paint(row,first,v);session?.vocal(row,first,v)},saved:(row,sung)=>rows.saved(row,sung),regions:row=>rows.regions(row),
   recState:(phase,pos,wait)=>{rows.live(phase==='rec'?rec.row():null);session?.recState(phase,pos,wait)},
-  bake:row=>rows.bake(row),beatMuted:()=>rows?.beatMuted(),beatLevels:()=>rows?.beatLevels(),levels:row=>rows?.levels(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
+  bake:row=>rows.bake(row),beatMuted:()=>rows?.beatMuted(),beatLevels:()=>rows?.beatLevels(),extras:()=>rows?.extras()||[],fetchLayer:id=>session.fetchExtra(id),layersChanged:()=>redraw(),levels:row=>rows?.levels(row),tracks:()=>rows.tracks(),remoteRecord:()=>session?.remoteRecord(),together:()=>session?.together(),shared:async()=>session?session.shared():null,fetchShared:i=>session.fetchShared(i),changed:()=>session?.changed(),session:()=>session?.id()||null,take:t=>session?.take(t),
   elsewhere:()=>session?.elsewhere(),remoteDelay:ms=>session?.remoteDelay(ms),remoteCalibrate:()=>session?.remoteCalibrate(),measured:text=>session?.measured(text)});
-rows=vocalRows({beatBox:document.querySelector('.side-beat'),vol:$('vol'),pan:$('pan'),volText:$('volText'),panText:$('panText'),list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
+rows=vocalRows({beatBox:document.querySelector('.side-beat'),extraList:$('extraList'),vol:$('vol'),pan:$('pan'),volText:$('volText'),panText:$('panText'),list:rowList,search:$('rowSearch'),muteAll:$('muteAll'),selectAll:$('selectAll'),undo:$('undo'),remove:$('cutPiece'),card:$('rowCard'),rec,toast,download,locked:rowsLocked,session:()=>session?.id(),redraw});
 $('beatMute').onclick=e=>{e.currentTarget.blur();rows.toggleBeat()};
+$('addExtra').onclick=e=>{e.currentTarget.blur();if(!session?.id())return toast('Előbb indíts közös munkát');$('fE').click()};
+$('fE').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;toast('Feltöltés: '+f.name);
+  try{await session.addExtra(f);toast('Kész: '+f.name)}catch(err){toast(err.message)}};
 $('addRow').onclick=e=>{e.target.blur();rows.add()};
 // the beat as it was loaded, for the ZIP of rows
-const beats=async()=>audioFile?[{name:'000 Alap - '+audioFile.name,data:await audioFile.arrayBuffer()}]:[];
+const beats=async()=>{if(!audioFile)return[];const out=[{name:'000 Alap - '+audioFile.name,data:await audioFile.arrayBuffer()}];
+  for(const x of rows.extras())out.push({name:'000 Alap '+(out.length+1)+' - '+x.name,data:await session.fetchExtra(x.id)});return out};
 const exporting=downloads({rows,rec,name:()=>name||audioFile?.name.replace(/\.[^.]+$/,''),beats,download,toast});
 $('dlRows').onclick=exporting.allRows;$('dlVocals').onclick=exporting.vocals;
 $('muteAll').onclick=e=>{e.target.blur();rows.toggleAll()};

@@ -273,6 +273,7 @@ function sharedSession(app) {
     beat: mute => edit('/mix', 'PUT', { rows: [], beat: mute }),
     levels: rows => edit('/levels', 'PUT', { rows }),
     beatLevels: beat => edit('/levels', 'PUT', { rows: [], beat }),
+    removeExtra: id => edit('/extras/' + id, 'DELETE'),
     clips: rows => edit('/clips', 'PUT', { rows }),
     colors: rows => edit('/colors', 'PUT', { rows }),
     markers: markers => edit('/markers', 'PUT', { markers }),
@@ -512,6 +513,9 @@ function sharedSession(app) {
     // kept current by the server's messages, so recording needn't wait to ask for them
     shared: async () => joined ? { rows: app.rows.all(), takes: app.rows.takes() } : null,
     fetchShared: async takeId => (await api('/takes/' + takeId)).arrayBuffer(),
+    fetchExtra: async id => (await api('/extras/' + id)).arrayBuffer(),
+    // another audio file heard with the beat, such as a quiet sung version
+    addExtra: file => api('/extras/' + Date.now(), { method: 'PUT', headers: { 'content-type': file.type || 'audio/mpeg', 'x-name': encodeURIComponent(file.name) }, body: file }),
   };
 }
 

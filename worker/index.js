@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 const MAXFILE = 95e6; // Cloudflare refuses requests over 100 MB on the free plan
 const MAXROWS = 600;
+const MAXEXTRAS = 8; // more backing tracks beside the beat, such as a quiet sung version
 const MONTH = 2592000;
 // a row's "clips" are its pieces, as [from,to] song seconds; none means all of it. A third number says how far
 // a piece has been moved from where it was recorded
@@ -140,7 +141,7 @@ export class Session extends DurableObject {
     const prefix = id + '/';
     const save = () => store.put('meta', meta);
     const tooBig = () => !(Number(h.get('content-length')) > 0 && Number(h.get('content-length')) <= MAXFILE);
-    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes, markers: meta.markers || [], beatMute: !!meta.beatMute, beatVol: meta.beatVol ?? 100, beatPan: meta.beatPan ?? 0 });
+    const rows = () => ({ rows: meta.rows, selected: meta.selected, takes: meta.takes, markers: meta.markers || [], beatMute: !!meta.beatMute, extras: meta.extras || [], beatVol: meta.beatVol ?? 100, beatPan: meta.beatPan ?? 0 });
     const info = () => ({ name: meta.name, beat: meta.beat, duration: meta.duration, ...rows(), producer, key: producer ? meta.key : undefined });
     const stored = async () => {
       const objects = [];
@@ -224,6 +225,31 @@ export class Session extends DurableObject {
       await save();
       return new Response('ok');
     }
+    // more backing tracks, heard with the beat: each is a file of its own, with its own mute, volume and pan
+    const extra = path.match(/^\/extras\/(\d{1,16})$/);
+    if (extra) {
+      const extraId = +extra[1], name = 'extra-' + extraId;
+      if (method === 'GET') return file(name, (meta.extras || []).find((x) => x.id === extraId)?.type || 'audio/mpeg');
+      if (!producer) return fail(403, 'A kísérősávokat csak a producer módosíthatja');
+      if (method === 'PUT') {
+        if (tooBig()) return fail(413, 'A fájl túl nagy');
+        if (!(meta.extras || []).some((x) => x.id === extraId) && (meta.extras || []).length >= MAXEXTRAS) return fail(400, 'Túl sok kísérősáv van');
+        await files.put(prefix + name, request.body);
+        meta = await this.meta();
+        const list = meta.extras || [], old = list.find((x) => x.id === extraId);
+        const entry = { ...old, id: extraId, name: decodeURIComponent(h.get('x-name') || 'audio').slice(0, 200), type: h.get('content-type') || 'audio/mpeg', v: Date.now() };
+        meta.extras = old ? list.map((x) => (x === old ? entry : x)) : [...list, entry];
+        await changed();
+        return Response.json({ v: entry.v });
+      }
+      if (method === 'DELETE') {
+        await files.delete(prefix + name);
+        meta = await this.meta();
+        meta.extras = (meta.extras || []).filter((x) => x.id !== extraId);
+        await changed();
+        return new Response('ok');
+      }
+    }
     const row = path.match(/^\/rows\/(\d{1,16})$/);
     if (row) {
       if (!producer) return fail(403, 'A sávokat csak a producer módosíthatja');
@@ -266,6 +292,7 @@ export class Session extends DurableObject {
       for (const change of body.rows) {
         const found = meta.rows.find((r) => r.id === change?.id);
         if (found) Object.assign(found, { mute: !!change.mute, solo: !!change.solo });
+        else { const extra = (meta.extras || []).find((x) => x.id === change?.id); if (extra) extra.mute = !!change.mute; }
       }
       await changed();
       return new Response('ok');
@@ -299,7 +326,7 @@ export class Session extends DurableObject {
         if (pan) meta.beatPan = pan; else delete meta.beatPan;
       }
       for (const change of body.rows) {
-        const found = meta.rows.find((r) => r.id === change?.id);
+        const found = meta.rows.find((r) => r.id === change?.id) || (meta.extras || []).find((x) => x.id === change?.id);
         if (!found) continue;
         const vol = within(change.vol, 0, 200, 100), pan = within(change.pan, -100, 100, 0);
         if (vol === 100) delete found.vol; else found.vol = vol;

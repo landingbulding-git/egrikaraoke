@@ -158,6 +158,20 @@ function transplanted(own, parts, rate) {
 // the session's file is fetched again when the row is needed. Recordings not uploaded yet are never listed
 const stale = (infos, now) => infos.filter(i => i.session && i.sent && now - i.v > KEEP_SENT);
 
+// the loudest value in about every 5 ms of a track, 0-1 against its loudest, for drawing it
+function waveOf(data, rate) {
+  const per = Math.max(1, Math.floor(rate / 200)), n = Math.floor(data.length / per), v = new Float32Array(n);
+  let top = 0;
+  for (let i = 0; i < n; i++) {
+    let m = 0;
+    for (let j = i * per; j < (i + 1) * per; j += 3) { const x = Math.abs(data[j]); if (x > m) m = x; }
+    v[i] = m;
+    if (m > top) top = m;
+  }
+  for (let i = 0; i < n; i++) v[i] /= top || 1;
+  return v;
+}
+
 // how to start a row's audio so it is heard at song position `from` when the beat starts at `t0`: the clock time to start it and
 // how far into it. null when the row has ended by then. at: the song position where the audio begins
 function startAt(from, t0, at, length) {
@@ -402,6 +416,20 @@ function recorder(el, app) {
     backing.set(app.beatLevels?.(), !app.beatMuted?.());
     return play(buffer, when, offset, backing.input);
   }
+  // backing tracks: more files played with the beat. Each is read once, and read again when it is replaced
+  const layers = new Map(); // id -> { v, ready: the audio, wave: for drawing it }
+  function layerOf(x) {
+    let c = layers.get(x.id);
+    if (!c || c.v !== x.v) {
+      c = { v: x.v, ready: audio().then(() => app.fetchLayer(x.id)).then(data => ctx.decodeAudioData(data)) };
+      layers.set(x.id, c);
+      const mine = c;
+      c.ready.then(b => { mine.wave = { v: waveOf(b.getChannelData(0), b.sampleRate), duration: b.duration }; app.layersChanged?.(); },
+        () => { if (layers.get(x.id) === mine) layers.delete(x.id); });
+    }
+    return c.ready;
+  }
+  const layerWave = x => { const c = layers.get(x.id); if (!c || c.v !== x.v) { layerOf(x).catch(() => {}); return null; } return c.wave || null; };
   // the beat's <audio> element played through the audio context, which gives it the volume and pan. Only done once they are
   // first changed. false while the context is not running yet: it is tried again
   let linked = null;
@@ -436,7 +464,7 @@ function recorder(el, app) {
 
   // reads the rows that are heard now, for the singer to hear while recording. The row recorded into is left out
   async function accompaniment(except) {
-    const wanted = app.tracks().filter(t => t.audible && t.id !== except), loaded = [];
+    const wanted = app.tracks().filter(t => t.audible && t.id !== except), loaded = [], layered = [];
     let next = 0, done = 0;
     await Promise.all([1, 2, 3, 4].map(async () => {
       while (next < wanted.length && state === 'busy') {
@@ -445,20 +473,28 @@ function recorder(el, app) {
         status.textContent = `Ének betöltése: ${++done} / ${wanted.length}…`;
       }
     }));
-    if (loaded.length < wanted.length && state === 'busy') app.toast(`${wanted.length - loaded.length} sáv nem töltődött be, nélkülük megy a felvétel`);
-    return loaded;
+    const extras = (app.extras?.() || []).filter(x => !x.mute);
+    for (const x of extras) { try { layered.push([x, await layerOf(x)]); } catch (e) {} }
+    const lost = wanted.length - loaded.length + extras.length - layered.length;
+    if (lost && state === 'busy') app.toast(`${lost} sáv nem töltődött be, nélkülük megy a felvétel`);
+    return { rows: loaded, layers: layered };
   }
   // plays the beat from `position` and captures from there, with the rows to be heard along with it
-  function roll(buffer, position, along = []) {
+  function roll(buffer, position, along = { rows: [], layers: [] }) {
     from = position; until = Infinity; live = null;
     t0 = frameAfter(START); // in a session the producer's computer catches up with it
     capture = [];
     const beatOut = beatStrip(ctx.destination);
     beatOut.set(app.beatLevels?.(), true); // muting the beat does not apply to a recording
     play(buffer, t0, from, beatOut.input).onended = () => pause();
-    if (along.length) {
+    if (along.rows.length || along.layers.length) {
       heard = limiter();
-      for (const [id, clip] of along) {
+      for (const [x, audio] of along.layers) {
+        const side = beatStrip(heard), go = startAt(from, t0, 0, audio.duration);
+        side.set(x, true);
+        if (go) play(audio, go.when, go.offset, side.input);
+      }
+      for (const [id, clip] of along.rows) {
         const row = strip(heard), go = startAt(from, t0, clip.at, clip.buffer.duration);
         row.set(app.levels?.(id), true);
         if (go) play(clip.buffer, go.when, go.offset, row.input);
@@ -673,11 +709,12 @@ function recorder(el, app) {
   }
 
   // link: ties this playback to the other computer's. start() gives the seconds until both begin, ended() stops the other
-  async function playMix(link) {
+  // opts.rows: false plays the beat and its backing tracks without the rows
+  async function playMix(link, { rows = true } = {}) {
     set('busy', 'Betöltés…');
-    const m = mix = { out: null, rows: new Map(), link: link || app.together?.() };
+    const m = mix = { out: null, rows: new Map(), rowsOn: rows, layers: new Map(), link: link || app.together?.({ rows }) };
     const buffer = await loadBeat();
-    const tracks = app.tracks(), wanted = tracks.filter(t => t.audible), loaded = new Map();
+    const tracks = app.tracks(), wanted = rows ? tracks.filter(t => t.audible) : [], loaded = new Map(), heardLayers = new Map();
     for (const id of clips.keys()) if (!tracks.some(t => t.id === id)) clips.delete(id);
     let next = 0, done = 0;
     // a few at a time
@@ -688,6 +725,7 @@ function recorder(el, app) {
         if (mix === m) status.textContent = `Ének betöltése: ${++done} / ${wanted.length}…`;
       }
     }));
+    for (const x of (app.extras?.() || []).filter(x => !x.mute)) { try { heardLayers.set(x.id, await layerOf(x)); } catch (e) {} }
     if (mix !== m) return; // cancelled while loading
     app.pause();
     const position = app.position();
@@ -704,9 +742,19 @@ function recorder(el, app) {
     m.out = limiter();
     playBeat(buffer, t0, from, m.out).onended = () => stop();
     for (const [id, clip] of loaded) join(id, clip, true);
+    for (const [id, audio] of heardLayers) joinLayer(id, audio);
     const missing = wanted.length - loaded.size;
-    set('play', missing ? `Lejátszás. ${wanted.length} sávból ${missing} nem töltődött be.` : 'Lejátszás énekkel');
+    set('play', missing ? `Lejátszás. ${wanted.length} sávból ${missing} nem töltődött be.` : rows ? 'Lejátszás énekkel' : 'Lejátszás');
     mixChanged(); // something may have been muted while it was loading
+  }
+
+  // starts a backing track in step with the song, even when it is already running
+  function joinLayer(id, audio) {
+    const x = app.extras?.().find(e => e.id === id), strip = beatStrip(mix.out);
+    strip.set(x, !x?.mute);
+    const when = Math.max(t0, ctx.currentTime + .05), offset = from + when - t0;
+    if (offset < audio.duration) play(audio, when, offset, strip.input);
+    mix.layers.set(id, strip);
   }
 
   // follows mute, solo, volume, pan and new recordings while the song plays
@@ -718,8 +766,15 @@ function recorder(el, app) {
     if (!m?.out) return;
     const tracks = app.tracks();
     for (const [id, row] of m.rows) if (row) row.set(app.levels?.(id), tracks.some(t => t.id === id && t.audible));
+    const extras = app.extras?.() || [];
+    for (const [id, strip] of m.layers) { const x = extras.find(e => e.id === id); if (strip) strip.set(x, !!x && !x.mute); }
+    for (const x of extras) {
+      if (x.mute || m.layers.has(x.id)) continue;
+      m.layers.set(x.id, null); // on its way
+      layerOf(x).then(audio => { if (mix === m) { joinLayer(x.id, audio); mixChanged(); } }).catch(() => { if (mix === m) m.layers.delete(x.id); });
+    }
     for (const t of tracks) {
-      if (!t.audible || m.rows.has(t.id)) continue;
+      if (!m.rowsOn || !t.audible || m.rows.has(t.id)) continue;
       m.rows.set(t.id, null); // on its way
       clipFor(t).then(clip => { if (mix === m) { join(t.id, clip, true); mixChanged(); } }).catch(() => { if (mix === m) app.toast('Egy sávot nem sikerült betölteni'); });
     }
@@ -907,11 +962,11 @@ function recorder(el, app) {
   return {
     open, stop, rowChanged, mixChanged, infos, forget, tidy, rearrange, rearrangeLocal, transplant, transplantLocal, rowData, vocalsData, peaksOf, load: get,
     // plays the song with the vocals, or pauses it
-    mix: link => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => playMix(link)); },
+    mix: (link, opts) => { if (mix) return stop(); if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => playMix(link, opts)); },
     mixing: () => !!mix,
     listen: id => { if (state === 'play') stop(); if (state !== 'idle') return app.toast('Előbb állítsd meg'); run(() => listen(id)); },
     listenShared: (...a) => listenShared(...a).catch(fail),
-    preload, warm, beatOutput,
+    preload, warm, beatOutput, layerWave,
     // the singer's computer fetches the selected row's recording before it is asked to record into it
     prepare: id => fetchAhead(id),
     song: () => song,
@@ -983,6 +1038,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { sides, assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay, stale, startAt };
+if (typeof module !== 'undefined') module.exports = { sides, assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay, stale, startAt, waveOf };
 else window.recorder = recorder;
 }
