@@ -158,6 +158,14 @@ function transplanted(own, parts, rate) {
 // the session's file is fetched again when the row is needed. Recordings not uploaded yet are never listed
 const stale = (infos, now) => infos.filter(i => i.session && i.sent && now - i.v > KEEP_SENT);
 
+// how to start a row's audio so it is heard at song position `from` when the beat starts at `t0`: the clock time to start it and
+// how far into it. null when the row has ended by then. at: the song position where the audio begins
+function startAt(from, t0, at, length) {
+  const offset = from - at;
+  if (offset >= length) return null;
+  return offset < 0 ? { when: t0 - offset, offset: 0 } : { when: t0, offset };
+}
+
 // samples start QUIET seconds before the first click. Returns the delay in ms, or null if the clicks weren't heard reliably.
 function measureDelay(samples, rate) {
   const found = [], lead = Math.round(QUIET * rate);
@@ -208,6 +216,7 @@ function recorder(el, app) {
   const micSel = q('.r-mic'), meter = q('.r-meter i'), phones = q('.r-phones'), recBtn = q('.r-rec'),
     status = q('.r-status'), delayIn = q('.r-delay');
   let ctx, stream, src, tap, capture = null, beat = null, song = '';
+  let heard = null; // the limiter of the rows played along with a recording
   let state = 'idle', t0 = 0, from = 0, nodes = [], timer = 0, peak = 0, clipped = false;
   // Every row has one recording, and recording writes into it. tk: the recording being written into.
   // until: where recording was paused. stopped: the song position after that
@@ -380,7 +389,7 @@ function recorder(el, app) {
     o.frequency.value = 1500; g.gain.setValueAtTime(level, when); g.gain.exponentialRampToValueAtTime(.001, when + .06);
     o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + .07); nodes.push(o);
   }
-  const silence = () => { single = null; nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); const other = tied; tied = null; other?.ended(); };
+  const silence = () => { single = null; nodes.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} n.disconnect(); }); nodes = []; clearTimeout(timer); const ended = mix; heard?.disconnect(); heard = null; mix?.out?.disconnect(); mix = null; ended?.link?.ended(); const other = tied; tied = null; other?.ended(); };
   // the beat along with rows, silent while the producer has it muted. A recording always has it
   const beatVolume = () => app.beatMuted?.() ? 0 : 1;
   function playBeat(buffer, when, offset, to = ctx.destination) {
@@ -396,6 +405,13 @@ function recorder(el, app) {
     left.connect(join, 0, 0); right.connect(join, 0, 1); join.connect(to);
     return { input, set(level, audible = true) { const [l, r] = sides(level); left.gain.value = audible ? l : 0; right.gain.value = audible ? r : 0; } };
   }
+  // everything of the rows goes through a limiter, so many rows together don't distort
+  function limiter() {
+    const out = ctx.createDynamicsCompressor();
+    Object.entries({ threshold: -2, knee: 0, ratio: 20, attack: .003, release: .1 }).forEach(([k, v]) => { out[k].value = v; });
+    out.connect(ctx.destination);
+    return out;
+  }
   let single = null; // the row played on its own: { id, strip }
   function playRow(id, buffer, when, offset) {
     single = { id, strip: strip(ctx.destination) };
@@ -404,12 +420,34 @@ function recorder(el, app) {
   }
   const frameAfter = s => Math.ceil((ctx.currentTime + s) * ctx.sampleRate) / ctx.sampleRate;
 
-  // plays the beat from `position` and captures from there
-  function roll(buffer, position) {
+  // reads the rows that are heard now, for the singer to hear while recording. The row recorded into is left out
+  async function accompaniment(except) {
+    const wanted = app.tracks().filter(t => t.audible && t.id !== except), loaded = [];
+    let next = 0, done = 0;
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      while (next < wanted.length && state === 'busy') {
+        const t = wanted[next++];
+        try { loaded.push([t.id, kept(await clipFor(t), t.regions)]); } catch (e) {}
+        status.textContent = `Ének betöltése: ${++done} / ${wanted.length}…`;
+      }
+    }));
+    if (loaded.length < wanted.length && state === 'busy') app.toast(`${wanted.length - loaded.length} sáv nem töltődött be, nélkülük megy a felvétel`);
+    return loaded;
+  }
+  // plays the beat from `position` and captures from there, with the rows to be heard along with it
+  function roll(buffer, position, along = []) {
     from = position; until = Infinity; live = null;
     t0 = frameAfter(START); // in a session the producer's computer catches up with it
     capture = [];
     play(buffer, t0, from).onended = () => pause();
+    if (along.length) {
+      heard = limiter();
+      for (const [id, clip] of along) {
+        const row = strip(heard), go = startAt(from, t0, clip.at, clip.buffer.duration);
+        row.set(app.levels?.(id), true);
+        if (go) play(clip.buffer, go.when, go.offset, row.input);
+      }
+    }
     set('rec', '● Felvétel');
   }
   // the song position coming out of the headphones now
@@ -461,12 +499,13 @@ function recorder(el, app) {
     if (!stream) await micOn();
     const buffer = await loadBeat();
     const found = await current(id);
+    const along = await accompaniment(id);
     if (state !== 'busy') return; // cancelled while getting ready
     if (start >= buffer.duration - 1) throw Error('Lépj vissza a dal végéről, aztán indítsd a felvételt');
     tk = found || { id, song, from: start, rate: RATE, delay: delay(stored('karaoke-delay') ?? delayIn.value), clipped: false, raw: null, session: session() };
     delayIn.value = tk.delay;
     clipped = false;
-    roll(buffer, start);
+    roll(buffer, start, along);
   }
 
   // writes what was just captured into the recording. false if the microphone delivered nothing
@@ -646,10 +685,7 @@ function recorder(el, app) {
     // a start that has already passed is caught up with
     from = begin + Math.max(0, .1 - wait);
     t0 = frameAfter(Math.max(.1, wait));
-    // everything goes through a limiter, so many rows together don't distort
-    m.out = ctx.createDynamicsCompressor();
-    Object.entries({ threshold: -2, knee: 0, ratio: 20, attack: .003, release: .1 }).forEach(([k, v]) => { m.out[k].value = v; });
-    m.out.connect(ctx.destination);
+    m.out = limiter();
     playBeat(buffer, t0, from, m.out).onended = () => stop();
     for (const [id, clip] of loaded) join(id, clip, true);
     const missing = wanted.length - loaded.size;
@@ -931,6 +967,6 @@ function recorder(el, app) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { sides, assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay, stale };
+if (typeof module !== 'undefined') module.exports = { sides, assemble, splice, pushBack, padWav, arranged, flattened, transplanted, envelope, alignTake, encodeWav, measureDelay, stale, startAt };
 else window.recorder = recorder;
 }
